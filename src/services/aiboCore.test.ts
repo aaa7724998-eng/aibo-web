@@ -399,4 +399,61 @@ Dialogue: 0,0:00:10.00,0:00:13.00,Default,,0,0,0,,{\\an8}我們再去看看半�
     expect(stats.count).toBe(18)
     expect(stats.savedPercent).toBeGreaterThan(40)
   })
+
+  it('recalls semantically similar memories by vector cosine similarity even with zero keyword overlap', async () => {
+    const { cosineSimilarity, normalizeVector } = await import('./vectorMemory')
+    const { recallEpisodicMemories } = await import('./memoryCodec')
+
+    const vCoffee = normalizeVector([0.9, 0.4, 0.1, 0.0])
+    const vQuery = normalizeVector([0.88, 0.45, 0.08, 0.0])
+    const vUnrelated = normalizeVector([0.0, 0.0, 0.1, 0.99])
+
+    expect(cosineSimilarity(vCoffee, vQuery)).toBeGreaterThan(0.98)
+    expect(cosineSimilarity(vCoffee, vUnrelated)).toBeLessThan(0.15)
+
+    const episodes = [
+      {
+        id: 'ep-kyoto',
+        kind: 'chat' as const,
+        dsl: '@11/01#chat[京都手沖]:cris:kyoto_pour_over_coffee|f=warm',
+        keywords: ['京都', '手沖', '咖啡'],
+        embedding: vCoffee,
+        embeddingModel: 'gemini:gemini-embedding-001',
+        salience: 8,
+        createdAt: 1,
+      },
+      {
+        id: 'ep-mismatch-model',
+        kind: 'chat' as const,
+        dsl: '@11/02#chat[其他空間]:different_model_vector',
+        keywords: ['其他'],
+        embedding: vQuery,
+        embeddingModel: 'openai:text-embedding-3-small',
+        salience: 8,
+        createdAt: 2,
+      },
+      ...Array.from({ length: 10 }, (_, idx) => ({
+        id: `ep-recent-${idx}`,
+        kind: 'chat' as const,
+        dsl: `@11/${10 + idx}#chat[近況${idx}]:recent_${idx}`,
+        keywords: [`近況${idx}`],
+        embedding: vUnrelated,
+        embeddingModel: 'gemini:gemini-embedding-001',
+        salience: 4,
+        createdAt: 10 + idx,
+      })),
+    ]
+
+    // Query has ZERO overlapping keywords with "京都手沖", yet vector similarity recalls ep-kyoto!
+    const res = recallEpisodicMemories(
+      episodes,
+      '想找個安靜的河邊配熱飲放空',
+      10,
+      5,
+      { vector: vQuery, model: 'gemini:gemini-embedding-001' }
+    )
+    expect(res.recalled.some((e) => e.id === 'ep-kyoto')).toBe(true)
+    expect(res.recalled.some((e) => e.id === 'ep-mismatch-model')).toBe(false)
+    expect(res.vectorMatches).toBe(1)
+  })
 })

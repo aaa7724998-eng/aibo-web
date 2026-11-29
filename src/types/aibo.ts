@@ -136,6 +136,10 @@ export interface EpisodicMemory {
   gloss?: string
   /** Estimated prose character count before compression (for savings metrics) */
   sourceChars?: number
+  /** Compact 256-dim L2-normalized semantic vector for hybrid recall */
+  embedding?: number[]
+  /** Embedding provider/model tag so vectors from different spaces are never mixed */
+  embeddingModel?: string
   salience: number // 1..10
   createdAt: number
 }

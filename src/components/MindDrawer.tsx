@@ -33,6 +33,8 @@ interface MindDrawerProps {
   isOpen: boolean
   graph: HippocampusGraph
   episodes: EpisodicMemory[]
+  canVectorize: boolean
+  isBackfillingVectors: boolean
   mindLogs: MindLogEntry[]
   workingThoughts: string
   notes: ResearchNote[]
@@ -41,6 +43,7 @@ interface MindDrawerProps {
   onToggleNodeTier: (nodeId: string) => void
   onDeleteNode: (nodeId: string) => void
   onDeleteEpisode: (episodeId: string) => void
+  onBackfillVectors: () => void
   onRunDecay: () => void
   onReplaceGraph: (next: HippocampusGraph) => void
   onDeleteNote: (noteId: string) => void
@@ -201,6 +204,8 @@ export function MindDrawer({
   isOpen,
   graph,
   episodes,
+  canVectorize,
+  isBackfillingVectors,
   mindLogs,
   workingThoughts,
   notes,
@@ -209,6 +214,7 @@ export function MindDrawer({
   onToggleNodeTier,
   onDeleteNode,
   onDeleteEpisode,
+  onBackfillVectors,
   onRunDecay,
   onReplaceGraph,
   onDeleteNote,
@@ -349,30 +355,54 @@ export function MindDrawer({
                   <div className="stat-label">平均省下長度</div>
                 </div>
                 <div className="stat-cell">
-                  <div className="stat-value">20</div>
-                  <div className="stat-label">單輪最高喚醒</div>
+                  <div className="stat-value">
+                    {compressionStats.vectorizedCount}/{compressionStats.count}
+                  </div>
+                  <div className="stat-label">256 維向量化</div>
                 </div>
               </div>
 
-              <div className="section-block" style={{ gap: 6 }}>
-                <strong style={{ fontSize: 13 }}>Aibo-Mem 高密度 AI 記憶語法</strong>
+              <div className="section-block" style={{ gap: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: 13 }}>Aibo-Mem 向量 × 壓縮記憶引擎</strong>
+                  {canVectorize && compressionStats.vectorizedCount < compressionStats.count && (
+                    <button
+                      id="btn-backfill-vectors"
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ padding: '4px 9px', fontSize: 11.5 }}
+                      disabled={isBackfillingVectors}
+                      onClick={onBackfillVectors}
+                    >
+                      {isBackfillingVectors ? '向量化中…' : '一鍵補算向量'}
+                    </button>
+                  )}
+                </div>
                 <p style={{ margin: 0, fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-                  每次聊天、追番或讀書後，她會把整段事情壓縮成 1 行 AI 專用符號碼（保留人名、事件因果 <code>&gt;</code>、引句 <code>q:</code>、情緒 <code>f=</code> 與預測 <code>p=</code>），讓同樣 token 預算能記住 3～4 倍以上清晰細節，開口跟你說話時再自然還原成繁體中文。
+                  每條情節壓成 1 行高密度符號碼（保留人名、因果 <code>&gt;</code>、引句 <code>q:</code>、情緒 <code>f=</code>）並自動計算 <strong>256 維語意向量</strong>。就算你換句話說完全不提關鍵字，她也能用餘弦相似度瞬間聯想喚醒！
                 </p>
               </div>
 
               {episodes.length === 0 ? (
                 <div className="section-block" style={{ textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
-                  還沒有壓縮記憶。跟她聊一輪，或去閱讀漫遊看一篇新聞／動漫，就會自動產出她的第一條高密度記憶碼！
+                  還沒有壓縮記憶。跟她聊一輪，或去閱讀漫遊看一篇新聞／動漫，就會自動產出她的第一條高密度向量記憶！
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {[...episodes].reverse().map((ep) => (
                     <div key={ep.id} className="mind-entry">
                       <div className="mind-entry-head">
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                           <span className="mind-tag">{ep.kind}</span>
                           <span className="chip-tag">重要度 {ep.salience}/10</span>
+                          {ep.embedding && ep.embedding.length > 0 && (
+                            <span
+                              className="chip-tag"
+                              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                            >
+                              VEC {ep.embedding.length}d
+                            </span>
+                          )}
                         </div>
                         <button
                           type="button"

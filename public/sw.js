@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aibo-web-v8'
+const CACHE_NAME = 'aibo-web-v9'
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg']
 
 self.addEventListener('install', (event) => {

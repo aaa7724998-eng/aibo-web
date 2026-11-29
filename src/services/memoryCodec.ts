@@ -5,6 +5,7 @@ import type {
   SelfBelief,
 } from '../types/aibo'
 import { createId } from '../utils/id'
+import { cosineSimilarity, type EmbeddingResult } from './vectorMemory'
 
 /**
  * Ultra-short 2-line decoder legend injected once into Aibo's system prompt.
@@ -184,23 +185,24 @@ export function buildEpisodeFromBelief(belief: SelfBelief): EpisodicMemory {
 }
 
 /**
- * High-Capacity Episodic Recall:
+ * High-Capacity Hybrid Episodic Recall (256-dim Vector Semantic + Keyword + Salience):
  * Returns up to `recentCount` newest compressed episodes + up to `recallCount` older
- * keyword-matched compressed episodes (up to 20 ultra-clear memories in ~550 tokens!).
+ * semantically or lexically matched compressed episodes (up to 20 memories in ~550 tokens!).
  */
 export function recallEpisodicMemories(
   episodes: EpisodicMemory[],
   queryText: string,
   recentCount = 10,
-  recallCount = 10
-): { recent: EpisodicMemory[]; recalled: EpisodicMemory[] } {
-  if (episodes.length === 0) return { recent: [], recalled: [] }
+  recallCount = 10,
+  queryEmbedding?: EmbeddingResult | null
+): { recent: EpisodicMemory[]; recalled: EpisodicMemory[]; vectorMatches: number } {
+  if (episodes.length === 0) return { recent: [], recalled: [], vectorMatches: 0 }
 
   const recent = recentCount > 0 ? episodes.slice(-recentCount) : []
   const recentIds = new Set(recent.map((e) => e.id))
   const older = episodes.filter((e) => !recentIds.has(e.id))
-  if (older.length === 0 || !queryText.trim()) {
-    return { recent, recalled: [] }
+  if (older.length === 0 || (!queryText.trim() && !queryEmbedding)) {
+    return { recent, recalled: [], vectorMatches: 0 }
   }
 
   const queryLower = queryText.toLowerCase()
@@ -211,7 +213,23 @@ export function recallEpisodicMemories(
       const dslLower = ep.dsl.toLowerCase()
       const kwSet = ep.keywords.map((k) => k.toLowerCase())
       let score = ep.salience * 0.15
+      let hitVector = false
 
+      // 1. Vector semantic similarity (same embedding space only)
+      if (
+        queryEmbedding &&
+        ep.embedding &&
+        ep.embedding.length > 0 &&
+        ep.embeddingModel === queryEmbedding.model
+      ) {
+        const sim = cosineSimilarity(queryEmbedding.vector, ep.embedding)
+        if (sim >= 0.42) {
+          score += (sim - 0.35) * 28
+          hitVector = true
+        }
+      }
+
+      // 2. Exact keyword & CJK n-gram lexical precision
       for (const kw of kwSet) {
         if (kw.length >= 2 && queryLower.includes(kw)) {
           score += kw.length >= 3 ? 6 : 3.5
@@ -222,32 +240,43 @@ export function recallEpisodicMemories(
           score += qt.length >= 3 ? 4 : 2
         }
       }
-      return { ep, score }
+
+      return { ep, score, hitVector }
     })
-    .filter((item) => item.score >= 3.8)
+    .filter((item) => item.score >= 3.6)
     .sort((a, b) => b.score - a.score || b.ep.createdAt - a.ep.createdAt)
     .slice(0, recallCount)
-    .map((item) => item.ep)
 
-  return { recent, recalled: scored }
+  return {
+    recent,
+    recalled: scored.map((item) => item.ep),
+    vectorMatches: scored.filter((item) => item.hitVector).length,
+  }
 }
 
 /**
- * Computes average compression savings across stored episodes for MindDrawer stats.
+ * Computes average compression savings and vectorization progress across stored episodes.
  */
 export function computeCompressionStats(episodes: EpisodicMemory[]): {
   count: number
   savedPercent: number
+  vectorizedCount: number
 } {
-  if (episodes.length === 0) return { count: 0, savedPercent: 0 }
+  if (episodes.length === 0) return { count: 0, savedPercent: 0, vectorizedCount: 0 }
   let totalSource = 0
   let totalCompressed = 0
+  let vectorizedCount = 0
   for (const ep of episodes) {
     const compLen = ep.dsl.length
     const srcLen = Math.max(compLen + 20, ep.sourceChars ?? Math.round(compLen * 2.8))
     totalSource += srcLen
     totalCompressed += compLen
+    if (ep.embedding && ep.embedding.length > 0) vectorizedCount++
   }
   const saved = totalSource > 0 ? Math.round((1 - totalCompressed / totalSource) * 100) : 0
-  return { count: episodes.length, savedPercent: Math.max(0, Math.min(95, saved)) }
+  return {
+    count: episodes.length,
+    savedPercent: Math.max(0, Math.min(95, saved)),
+    vectorizedCount,
+  }
 }

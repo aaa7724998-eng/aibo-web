@@ -19,6 +19,7 @@ import { createId } from '../utils/id'
 import { queryMemories, type EntityRelationInput } from './hippocampus'
 import { MEMORY_DSL_LEGEND, recallEpisodicMemories } from './memoryCodec'
 import { getTimeContext } from './metabolism'
+import type { EmbeddingResult } from './vectorMemory'
 import { searchWikipedia } from './webTools'
 
 export interface AgentToolSpec {
@@ -50,6 +51,7 @@ export interface AgentContext {
   beliefs: SelfBelief[]
   readingLogs?: ReadingLog[]
   episodes?: EpisodicMemory[]
+  queryEmbedding?: EmbeddingResult | null
   metabolism: MetabolismState
   graph: HippocampusGraph
   workingThoughts: string
@@ -161,6 +163,7 @@ export function buildAiboSystemPrompt(ctx?: AgentContext): string {
     beliefs,
     readingLogs = [],
     episodes = [],
+    queryEmbedding,
     metabolism,
     graph,
     workingThoughts,
@@ -216,12 +219,13 @@ ${beliefSection}${
     sections.push(`## 最近的內心獨白\n${workingThoughts.trim().slice(0, 380)}`)
   }
 
-  // High-Density AI-Native Episodic Memory DSL (up to 10 recalled + 10 recent = 20 crystal-clear memories!)
+  // High-Density AI-Native Episodic Memory DSL (Hybrid Vector + Keyword Recall: up to 20 clear memories!)
   const { recent: recentEpisodes, recalled: recalledEpisodes } = recallEpisodicMemories(
     episodes,
     latestUserText,
     10,
-    10
+    10,
+    queryEmbedding
   )
   if (recalledEpisodes.length > 0 || recentEpisodes.length > 0) {
     const dslBlocks: string[] = [MEMORY_DSL_LEGEND]

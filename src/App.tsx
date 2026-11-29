@@ -25,7 +25,11 @@ import {
   toggleNodeTier,
   upsertEntityLinks,
 } from './services/hippocampus'
-import { buildEpisodeFromBelief, buildEpisodeFromReading } from './services/memoryCodec'
+import {
+  buildEpisodeFromBelief,
+  buildEpisodeFromReading,
+  recallEpisodicMemories,
+} from './services/memoryCodec'
 import {
   getTimeContext,
   recoverMetabolism,
@@ -49,6 +53,11 @@ import {
   resetDailyUsage,
   subscribeDailyUsage,
 } from './services/usageTracker'
+import {
+  buildEpisodeEmbeddingText,
+  embedText,
+  getAvailableEmbeddingProvider,
+} from './services/vectorMemory'
 import type {
   AgentActivity,
   AiboStateSnapshot,
@@ -57,6 +66,7 @@ import type {
   ChatMessage,
   DailyUsageStore,
   DnaGenome,
+  EpisodicMemory,
   ExpressionId,
   HippocampusGraph,
   ImageAttachment,
@@ -85,6 +95,7 @@ export default function App() {
   const [isReadingWeb, setIsReadingWeb] = useState(false)
   const [readingError, setReadingError] = useState<string | null>(null)
   const [isReflectingSolo, setIsReflectingSolo] = useState(false)
+  const [isBackfillingVectors, setIsBackfillingVectors] = useState(false)
 
   const [mindLogs, setMindLogs] = useState<MindLogEntry[]>(() => [
     {
@@ -220,6 +231,24 @@ export default function App() {
     setIsSparringStreaming(false)
   }, [])
 
+  const attachEmbeddingToEpisode = useCallback(
+    (episode: EpisodicMemory) => {
+      if (!getAvailableEmbeddingProvider(settings)) return
+      void embedText(buildEpisodeEmbeddingText(episode), settings, 'document').then((res) => {
+        if (!res) return
+        setBrain((prev) => ({
+          ...prev,
+          episodes: prev.episodes.map((ep) =>
+            ep.id === episode.id
+              ? { ...ep, embedding: res.vector, embeddingModel: res.model }
+              : ep
+          ),
+        }))
+      })
+    },
+    [settings]
+  )
+
   const runAssistantTurn = useCallback(
     async (historyForApi: ChatMessage[], assistantMsgId: string, latestUserText: string) => {
       abortRef.current?.abort()
@@ -244,6 +273,32 @@ export default function App() {
       }
 
       try {
+        // Compute 256-dim query vector ONLY when older vectorized episodes exist (zero wasted calls!)
+        let queryEmbedding = null
+        const allEpisodes = brainRef.current.episodes
+        const hasOlderVectors =
+          allEpisodes.length > 10 &&
+          allEpisodes.slice(0, -10).some((ep) => ep.embedding && ep.embedding.length > 0)
+        if (hasOlderVectors && latestUserText.trim().length >= 3 && getAvailableEmbeddingProvider(settings)) {
+          queryEmbedding = await embedText(latestUserText, settings, 'query', 3500)
+          if (queryEmbedding) {
+            const preview = recallEpisodicMemories(
+              allEpisodes,
+              latestUserText,
+              10,
+              10,
+              queryEmbedding
+            )
+            if (preview.vectorMatches > 0) {
+              pushMindLog(
+                'memory',
+                'VEC-RAG',
+                `256 維語意向量跨字面喚醒 ${preview.vectorMatches} 條過往記憶`
+              )
+            }
+          }
+        }
+
         const result = await streamChatResponse({
           settings,
           messages: historyForApi,
@@ -254,6 +309,7 @@ export default function App() {
             beliefs: brainRef.current.beliefs,
             readingLogs: brainRef.current.readingLogs,
             episodes: brainRef.current.episodes,
+            queryEmbedding,
             metabolism: brainRef.current.metabolism,
             graph: brainRef.current.graph,
             workingThoughts: brainRef.current.workingThoughts,
@@ -268,15 +324,17 @@ export default function App() {
               }))
             },
             onRecordBelief: (belief: SelfBelief) => {
+              const beliefEp = buildEpisodeFromBelief(belief)
               setBrain((prev) => ({
                 ...prev,
                 beliefs: [...prev.beliefs, belief],
-                episodes: [...prev.episodes, buildEpisodeFromBelief(belief)],
+                episodes: [...prev.episodes, beliefEp],
                 identity: {
                   ...prev.identity,
                   antiSycophancyScore: Math.min(100, prev.identity.antiSycophancyScore + 3),
                 },
               }))
+              attachEmbeddingToEpisode(beliefEp)
             },
             onWriteNote: (topic, summary, sourceUrl) => {
               setBrain((prev) => ({
@@ -358,6 +416,7 @@ export default function App() {
               }))
               if (reflected.episode) {
                 pushMindLog('memory', 'MEM-DSL', `壓縮封存情節：${reflected.episode.dsl}`)
+                attachEmbeddingToEpisode(reflected.episode)
               }
               if (reflected.links.length > 0) {
                 pushMindLog(
@@ -387,7 +446,7 @@ export default function App() {
         setIsStreaming(false)
       }
     },
-    [pushMindLog, settings]
+    [attachEmbeddingToEpisode, pushMindLog, settings]
   )
 
   const handleSend = useCallback(
@@ -467,13 +526,14 @@ export default function App() {
 
     if (res.ok && res.belief) {
       const createdBelief = res.belief
+      const beliefEp = buildEpisodeFromBelief(createdBelief)
       setActiveExpression('6i gi a ri')
       setCaption(`想通了一個新觀點：「${createdBelief.topic.slice(0, 18)}」`)
       pushMindLog('evolution', 'SELF_BELIEF', `自主思辨完成：「${createdBelief.topic}」→ ${createdBelief.stance}`)
       setBrain((prev) => ({
         ...prev,
         beliefs: [...prev.beliefs, createdBelief],
-        episodes: [...prev.episodes, buildEpisodeFromBelief(createdBelief)],
+        episodes: [...prev.episodes, beliefEp],
         graph:
           res.graphLinks.length > 0
             ? upsertEntityLinks(prev.graph, res.graphLinks, `自主思辨：${createdBelief.topic}`)
@@ -491,6 +551,7 @@ export default function App() {
               : prev.identity.curiosities,
         },
       }))
+      attachEmbeddingToEpisode(beliefEp)
     } else {
       setActiveExpression('5QAQ')
       setSoloError(res.error ?? '思辨未能完成，請稍後再試。')
@@ -582,6 +643,9 @@ export default function App() {
               : prev.identity.curiosities,
         },
       }))
+      if (compressedEpisode) {
+        attachEmbeddingToEpisode(compressedEpisode)
+      }
     } else {
       setActiveExpression('5QAQ')
       setReadingError(res.error ?? '這次閱讀沒能順利完成，請稍後再試。')
@@ -840,6 +904,34 @@ export default function App() {
     pushMindLog('thought', 'RESTORE', '已從 JSON 快照還原完整大腦狀態。')
   }
 
+  const handleBackfillVectors = async () => {
+    if (isBackfillingVectors || !getAvailableEmbeddingProvider(settings)) return
+    const pending = brainRef.current.episodes.filter(
+      (ep) => !ep.embedding || ep.embedding.length === 0
+    )
+    if (pending.length === 0) return
+
+    setIsBackfillingVectors(true)
+    let done = 0
+    for (const ep of pending.slice(0, 40)) {
+      const res = await embedText(buildEpisodeEmbeddingText(ep), settings, 'document', 8000)
+      if (!res) continue
+      done++
+      setBrain((prev) => ({
+        ...prev,
+        episodes: prev.episodes.map((item) =>
+          item.id === ep.id
+            ? { ...item, embedding: res.vector, embeddingModel: res.model }
+            : item
+        ),
+      }))
+    }
+    if (done > 0) {
+      pushMindLog('memory', 'VEC-RAG', `已完成 ${done} 條過往情節記憶的 256 維語意向量化！`)
+    }
+    setIsBackfillingVectors(false)
+  }
+
   const handleClearAll = () => {
     stopGeneration()
     stopSparring()
@@ -852,6 +944,7 @@ export default function App() {
 
   const neuronCount = brain.graph.nodes.filter((n) => n.type !== 'origin').length
   const stageMeta = ACQUAINTANCE_STAGE_META[brain.identity.acquaintanceStage]
+  const canVectorize = Boolean(getAvailableEmbeddingProvider(settings))
   const unsharedReading = [...brain.readingLogs]
     .reverse()
     .find((r) => r.passedImmune && !r.sharedWithFriend)
@@ -1003,6 +1096,8 @@ export default function App() {
         isOpen={mindOpen}
         graph={brain.graph}
         episodes={brain.episodes}
+        canVectorize={canVectorize}
+        isBackfillingVectors={isBackfillingVectors}
         mindLogs={mindLogs}
         workingThoughts={brain.workingThoughts}
         notes={brain.notes}
@@ -1029,6 +1124,7 @@ export default function App() {
             episodes: prev.episodes.filter((ep) => ep.id !== episodeId),
           }))
         }
+        onBackfillVectors={() => void handleBackfillVectors()}
         onRunDecay={() => {
           setBrain((prev) => ({ ...prev, graph: decayMemory(prev.graph) }))
           pushMindLog('memory', 'DECAY', '已手動執行一次海馬體自然遺忘衰減。')
