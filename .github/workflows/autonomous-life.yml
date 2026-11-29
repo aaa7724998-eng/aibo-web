@@ -1,0 +1,62 @@
+name: Aibo Cloud Autonomous Life
+
+on:
+  schedule:
+    # 台灣時間每日 09:00（UTC 01:00）早安看新聞與思考
+    - cron: '0 1 * * *'
+    # 台灣時間每日 18:00（UTC 10:00）傍晚逛新番、讀書或翻小說
+    - cron: '0 10 * * *'
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: '讓 Aibo 這次自主探索的類型（預設 auto 由她自己挑）'
+        required: false
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - news
+          - book
+          - novel
+          - anime
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aibo-autonomous-life
+  cancel-in-progress: false
+
+jobs:
+  autonomous-pulse:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run Aibo autonomous exploration
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          AIBO_MODEL: ${{ vars.AIBO_MODEL || 'gemini-2.5-flash' }}
+          AIBO_KIND: ${{ inputs.kind || 'auto' }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: node scripts/autonomous-pulse.mjs
+
+      - name: Commit updated cloud diary
+        run: |
+          if git diff --quiet public/autonomous-diary.json; then
+            echo "No changes to autonomous-diary.json"
+            exit 0
+          fi
+          git config user.name "Aibo Autonomous Bot"
+          git config user.email "aibo-bot@users.noreply.github.com"
+          git add public/autonomous-diary.json
+          git commit -m "chore(aibo): cloud autonomous reading diary update [skip ci]"
+          git push origin HEAD:main

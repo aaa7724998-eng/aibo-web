@@ -473,4 +473,32 @@ Dialogue: 0,0:00:10.00,0:00:13.00,Default,,0,0,0,,{\\an8}我們再去看看半�
     expect(res.recalled.some((e) => e.id === 'ep-mismatch-model')).toBe(false)
     expect(res.vectorMatches).toBe(1)
   })
+
+  it('deduplicates GitHub Actions cloud diary entries by id and sourceUrl', async () => {
+    const { filterNewCloudEntries } = await import('./cloudDiary')
+    const base = {
+      kind: 'anime' as const,
+      decisionReason: '[雲端自主排程] 傍晚逛新番',
+      authorOrSource: 'AniList',
+      excerpt: 'excerpt',
+      immuneCheck: 'ok',
+      passedImmune: true,
+      reflection: '好看',
+      shareOpener: '來聊這部',
+      sharedWithFriend: false,
+      createdAt: 1000,
+    }
+    const existing = [
+      { ...base, id: 'cloud-1', title: '《作品A》', sourceUrl: 'https://anilist.co/anime/1' },
+      { ...base, id: 'local-2', title: '《作品B》', sourceUrl: 'https://anilist.co/anime/2' },
+    ]
+    const incoming = [
+      { ...base, id: 'cloud-1', title: '《作品A》', sourceUrl: 'https://anilist.co/anime/1' },
+      { ...base, id: 'cloud-2', title: '《作品B 譯名不同》', sourceUrl: 'https://anilist.co/anime/2' },
+      { ...base, id: 'cloud-3', title: '《作品C》', sourceUrl: 'https://anilist.co/anime/3' },
+    ]
+    const fresh = filterNewCloudEntries(incoming, existing)
+    expect(fresh).toHaveLength(1)
+    expect(fresh[0].id).toBe('cloud-3')
+  })
 })

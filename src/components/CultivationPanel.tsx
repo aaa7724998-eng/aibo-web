@@ -15,6 +15,7 @@ import {
   MessageCircleWarning,
   Newspaper,
   Plus,
+  RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Shuffle,
@@ -125,10 +126,13 @@ interface CultivationPanelProps {
   soloError: string | null
   isReadingWeb: boolean
   readingError: string | null
+  isSyncingCloud: boolean
+  cloudSyncNotice: string | null
   isSparringStreaming: boolean
   onRunSoloTopic: (topic: string, useWiki: boolean) => void
   onDeleteBelief: (id: string) => void
   onRunAutonomousReading: (opts: ReadingRequestOptions) => void
+  onSyncCloudDiary: () => void
   onDeleteReadingLog: (id: string) => void
   onDiscussReading: (log: ReadingLog) => void
   onSendSparring: (text: string) => void
@@ -173,10 +177,13 @@ export function CultivationPanel({
   soloError,
   isReadingWeb,
   readingError,
+  isSyncingCloud,
+  cloudSyncNotice,
   isSparringStreaming,
   onRunSoloTopic,
   onDeleteBelief,
   onRunAutonomousReading,
+  onSyncCloudDiary,
   onDeleteReadingLog,
   onDiscussReading,
   onSendSparring,
@@ -533,7 +540,33 @@ export function CultivationPanel({
                   {coReadOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                   <span>貼一段小說或文章共讀</span>
                 </button>
+
+                <button
+                  id="btn-sync-cloud-diary"
+                  type="button"
+                  className="thought-toggle"
+                  style={{ marginBottom: 0 }}
+                  disabled={isSyncingCloud}
+                  onClick={onSyncCloudDiary}
+                  title="從 GitHub Actions 雲端自主排程同步她離線時寫下的最新日記（單向公開資料，不傳私密對話）"
+                >
+                  <RefreshCw size={12} className={isSyncingCloud ? 'spin' : undefined} />
+                  <span>{isSyncingCloud ? '同步雲端日記中…' : '同步雲端日記'}</span>
+                </button>
               </div>
+
+              {cloudSyncNotice && (
+                <div
+                  style={{
+                    fontSize: 11.5,
+                    color: 'var(--text-secondary)',
+                    marginTop: 2,
+                    lineHeight: 1.5,
+                  }}
+                >
+                  ☁ {cloudSyncNotice}
+                </div>
+              )}
 
               {animeStudioOpen && (
                 <form onSubmit={handleAnimeStudioSubmit} className="anime-studio-box">
