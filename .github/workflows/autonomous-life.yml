@@ -15,6 +15,7 @@ on:
         type: choice
         options:
           - auto
+          - social
           - life
           - news
           - book

@@ -661,4 +661,80 @@ Dialogue: 0,0:00:10.00,0:00:13.00,Default,,0,0,0,,{\\an8}我們再去看看半�
     })
     expect(promptWithOldReflection).not.toContain('呆萌又固執的朋友')
   })
+
+  it('filters NSFW/CW/duplicate/short social posts and runs Demo social surfing cleanly', async () => {
+    const { filterSafeSocialPosts } = await import('./socialTools')
+    const { DEFAULT_GENOME: genome, createInitialIdentity, INITIAL_METABOLISM: meta } = await import(
+      '../config/defaultGenome'
+    )
+    const { DEFAULT_SETTINGS } = await import('../config/providers')
+    const { runAutonomousReading } = await import('./readingEngine')
+
+    const safe = filterSafeSocialPosts(
+      [
+        {
+          platform: 'o3o',
+          author: 'catlover',
+          text: '今天買到芒果果泥啤酒喝起來超清爽，配鹹酥雞簡直完美收工！',
+          url: 'https://o3o.ca/@catlover/1',
+          likes: 12,
+          sensitive: false,
+          hasSpoiler: false,
+        },
+        {
+          platform: 'o3o',
+          author: 'nsfw',
+          text: '這是一則標記敏感內容的貼文，應該被自動安全過濾掉！',
+          url: 'https://o3o.ca/@nsfw/2',
+          likes: 5,
+          sensitive: true,
+          hasSpoiler: false,
+        },
+        {
+          platform: 'o3o',
+          author: 'cw',
+          text: '這是一則帶有內容警告摺疊的貼文，也應該略過以維持輕鬆氛圍！',
+          url: 'https://o3o.ca/@cw/3',
+          likes: 8,
+          sensitive: false,
+          hasSpoiler: true,
+        },
+        {
+          platform: 'o3o',
+          author: 'dup',
+          text: '這則網址已經看過了，不該重複出現在候選動態牆裡面！',
+          url: 'https://o3o.ca/@dup/already-seen',
+          likes: 20,
+          sensitive: false,
+          hasSpoiler: false,
+        },
+        {
+          platform: 'bsky',
+          author: 'short',
+          text: 'haha https://example.com',
+          url: 'https://bsky.app/profile/short/post/1',
+          likes: 1,
+          sensitive: false,
+          hasSpoiler: false,
+        },
+      ],
+      ['https://o3o.ca/@dup/already-seen']
+    )
+    expect(safe).toHaveLength(1)
+    expect(safe[0].author).toBe('catlover')
+
+    const res = await runAutonomousReading({
+      settings: DEFAULT_SETTINGS,
+      genome,
+      identity: createInitialIdentity(),
+      metabolism: meta,
+      recentLogs: [],
+      preferredKind: 'social',
+      customTitle: '滑社群吃瓜隨筆',
+      customExcerpt: '今天買到芒果果泥啤酒喝起來超清爽，配鹹酥雞簡直完美！',
+    })
+    expect(res.ok).toBe(true)
+    expect(res.log?.kind).toBe('social')
+    expect(res.log?.passedImmune).toBe(true)
+  })
 })

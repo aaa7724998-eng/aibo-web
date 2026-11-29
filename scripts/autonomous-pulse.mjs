@@ -80,6 +80,7 @@ const KIND_LABEL = {
   novel: '小說心得',
   anime: '動漫追番',
   life: '生活奇趣',
+  social: '滑社群',
 }
 
 function stripHtml(html) {
@@ -89,6 +90,7 @@ function stripHtml(html) {
     .replace(/&quot;/g, '"')
     .replace(/&amp;/g, '&')
     .replace(/&#39;/g, "'")
+    .replace(/:[a-zA-Z0-9_+-]+:/g, '')
     .replace(/\s+/g, ' ')
     .trim()
 }
@@ -117,7 +119,7 @@ function getTaiwanDateParts(now = new Date()) {
 }
 
 function decideKind(entries, forcedKind) {
-  if (['news', 'book', 'novel', 'anime', 'life'].includes(forcedKind)) {
+  if (['news', 'book', 'novel', 'anime', 'life', 'social'].includes(forcedKind)) {
     return {
       kind: forcedKind,
       reason: `雲端排程指定探索「${KIND_LABEL[forcedKind]}」，幫自己多累積一篇新筆記。`,
@@ -129,19 +131,29 @@ function decideKind(entries, forcedKind) {
   const repeated = lastTwo.length === 2 && lastTwo[0] === lastTwo[1] ? lastTwo[0] : null
 
   if (hour >= 5 && hour < 12) {
-    if (repeated !== 'news') {
+    if (repeated !== 'news' && Math.random() < 0.7) {
       return {
         kind: 'news',
         reason: '台灣時間早晨，精神正好，先逛逛今天世界上發生了什麼新聞。',
       }
     }
-    return { kind: 'life', reason: '連看了兩則早報，換逛點美食、旅行或有趣冷知識調劑一下！' }
+    return {
+      kind: repeated === 'social' ? 'life' : 'social',
+      reason: '早起順手滑一下公開社群動態牆，看看大家一早都在聊什麼！',
+    }
   }
   if (hour >= 18 && hour < 21) {
-    if (repeated !== 'anime' && Math.random() < 0.6) {
+    const roll = Math.random()
+    if (repeated !== 'anime' && roll < 0.45) {
       return {
         kind: 'anime',
         reason: '傍晚收工時段到了，想逛逛本季熱門新番或經典動漫放鬆一下！',
+      }
+    }
+    if (repeated !== 'social' && roll < 0.78) {
+      return {
+        kind: 'social',
+        reason: '傍晚放空時間，滑一下社群動態牆看看大家發了什麼有趣日常！',
       }
     }
     return {
@@ -156,10 +168,10 @@ function decideKind(entries, forcedKind) {
         reason: '夜深安靜了下來，適合翻開一本小說體會故事裡的餘韻。',
       }
     }
-    return { kind: 'life', reason: '連讀了兩段小說，換點輕鬆有趣的生活奇趣看看。' }
+    return { kind: 'social', reason: '連讀了兩段小說，睡前順手滑一下社群看看世界！' }
   }
   return repeated === 'book'
-    ? { kind: 'life', reason: '連讀了兩本書，想換個輕鬆的美食旅行或冷知識看看！' }
+    ? { kind: 'social', reason: '連讀了兩本書，滑一下社群動態牆換換心情！' }
     : { kind: 'book', reason: '午後思緒清晰，挑一本深度好書挑戰自己原本的想法。' }
 }
 
@@ -181,7 +193,74 @@ async function fetchWikiExtract(title) {
   }
 }
 
+async function fetchSocialMaterial(excludeUrls) {
+  const mastodonSources = [
+    { host: 'o3o.ca', label: 'o3o 華語日常社群' },
+    { host: 'g0v.social', label: 'g0v 台灣社群' },
+    { host: 'mastodon.social', label: 'Mastodon 全球熱門' },
+  ]
+  const pickBsky = Math.random() < 0.35
+
+  if (pickBsky) {
+    const bsky = await fetchJson(
+      'https://public.api.bsky.app/xrpc/app.bsky.feed.getFeed?feed=at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.generator/whats-hot&limit=12'
+    )
+    const nsfw = new Set(['porn', 'sexual', 'nudity', 'graphic-media', 'gore', 'nsfw'])
+    const valid = (bsky?.feed || [])
+      .map((e) => e.post)
+      .filter((p) => {
+        if (!p?.record?.text) return false
+        const labels = (p.labels || []).map((l) => String(l.val || '').toLowerCase())
+        if (labels.some((l) => nsfw.has(l))) return false
+        const text = String(p.record.text).replace(/https?:\/\/\S+/g, '').trim()
+        const rkey = String(p.uri || '').split('/').pop()
+        const url = rkey && p.author?.handle ? `https://bsky.app/profile/${p.author.handle}/post/${rkey}` : ''
+        return text.length >= 25 && (!url || !excludeUrls.has(url.toLowerCase()))
+      })
+    if (valid.length > 0) {
+      const p = valid[Math.floor(Math.random() * Math.min(5, valid.length))]
+      const rkey = String(p.uri || '').split('/').pop()
+      const author = p.author?.displayName || p.author?.handle || 'Bluesky 網友'
+      return {
+        title: `滑 Bluesky 熱門牆：@${author}`,
+        authorOrSource: `Bluesky 全球熱門牆 · @${author}`,
+        sourceUrl: rkey && p.author?.handle ? `https://bsky.app/profile/${p.author.handle}/post/${rkey}` : 'https://bsky.app',
+        excerpt: String(p.record.text).replace(/\s+/g, ' ').trim().slice(0, 500),
+      }
+    }
+  }
+
+  const ordered = Math.random() < 0.55 ? mastodonSources : [mastodonSources[1], mastodonSources[0], mastodonSources[2]]
+  for (const src of ordered) {
+    const items = await fetchJson(`https://${src.host}/api/v1/trends/statuses?limit=14`)
+    if (!Array.isArray(items)) continue
+    const valid = items.filter((s) => {
+      if (s.sensitive || (s.spoiler_text && s.spoiler_text.trim())) return false
+      const url = String(s.url || s.uri || '').toLowerCase()
+      if (url && excludeUrls.has(url)) return false
+      const text = stripHtml(s.content || '').replace(/https?:\/\/\S+/g, '').trim()
+      return text.length >= 22
+    })
+    if (valid.length > 0) {
+      const s = valid[Math.floor(Math.random() * Math.min(5, valid.length))]
+      const author = stripHtml(s.account?.display_name || s.account?.acct || '網友') || '網友'
+      return {
+        title: `滑 ${src.label}：@${author}`,
+        authorOrSource: `${src.label} · @${author}`,
+        sourceUrl: s.url || s.uri || '',
+        excerpt: stripHtml(s.content || '').slice(0, 500),
+      }
+    }
+  }
+  return null
+}
+
 async function fetchMaterial(kind, excludeTitles, excludeUrls) {
+  if (kind === 'social') {
+    const social = await fetchSocialMaterial(excludeUrls)
+    if (social) return social
+  }
+
   if (kind === 'news') {
     const now = new Date()
     const yyyy = now.getUTCFullYear()
@@ -276,7 +355,7 @@ async function fetchMaterial(kind, excludeTitles, excludeUrls) {
   }
 
   const list =
-    kind === 'life' ? CURATED_LIFE : kind === 'novel' ? CURATED_NOVELS : CURATED_BOOKS
+    kind === 'life' || kind === 'social' ? CURATED_LIFE : kind === 'novel' ? CURATED_NOVELS : CURATED_BOOKS
   const pool = list.filter(
     (b) =>
       !excludeTitles.has(`《${b}》`.toLowerCase()) &&

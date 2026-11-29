@@ -10,6 +10,7 @@ import {
   ExternalLink,
   Feather,
   Film,
+  Globe,
   ImagePlus,
   Loader2,
   MessageCircle,
@@ -535,6 +536,21 @@ export function CultivationPanel({
                   <Coffee size={14} />
                   <span>生活奇趣</span>
                 </button>
+                <button
+                  id="btn-reading-social"
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={isReadingWeb}
+                  onClick={() =>
+                    onRunAutonomousReading({
+                      preferredKind: 'social',
+                      customQuery: readingQuery.trim() || undefined,
+                    })
+                  }
+                >
+                  <Globe size={14} />
+                  <span>滑社群</span>
+                </button>
               </div>
 
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -771,6 +787,7 @@ export function CultivationPanel({
                       <option value="book">書籍摘錄</option>
                       <option value="news">新聞文章</option>
                       <option value="life">生活奇趣</option>
+                      <option value="social">社群貼文（Threads / Dcard / PTT）</option>
                     </select>
                     <input
                       type="text"
@@ -778,7 +795,7 @@ export function CultivationPanel({
                       style={{ flex: 1, minWidth: 140 }}
                       value={coReadTitle}
                       onChange={(e) => setCoReadTitle(e.target.value)}
-                      placeholder="書名或文章標題（選填）"
+                      placeholder="標題或貼文主題（選填）"
                     />
                   </div>
                   <textarea
@@ -786,7 +803,7 @@ export function CultivationPanel({
                     className="field-textarea"
                     value={coReadExcerpt}
                     onChange={(e) => setCoReadExcerpt(e.target.value)}
-                    placeholder="貼上一段你正在看的小說章節、書摘或報導，讓她讀完寫下自己的感想與觀點…"
+                    placeholder="貼上一段小說、報導或 Threads / Dcard / PTT 貼文，讓她讀完跟你一起聊…"
                   />
                   <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
                     <button
@@ -823,7 +840,7 @@ export function CultivationPanel({
               }}
             >
               <div className="topic-chip-row">
-                {(['all', 'life', 'news', 'book', 'novel', 'anime'] as const).map((f) => {
+                {(['all', 'social', 'life', 'news', 'book', 'novel', 'anime'] as const).map((f) => {
                   const count =
                     f === 'all'
                       ? readingLogs.length

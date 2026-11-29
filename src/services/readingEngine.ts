@@ -14,6 +14,7 @@ import { createId } from '../utils/id'
 import { shouldUseDemoMode, streamChatResponse } from './aiClient'
 import { fetchAnimeToExplore } from './animeTools'
 import type { EntityRelationInput } from './hippocampus'
+import { fetchSocialFeedToSurf, type SocialFeedBundle } from './socialTools'
 import {
   fetchBookToRead,
   fetchLifeTriviaToExplore,
@@ -51,6 +52,11 @@ export const READING_KIND_META: Record<
     short: '生活',
     tagline: '美食、旅行、音樂、遊戲與有趣冷知識',
   },
+  social: {
+    label: '滑社群',
+    short: '社群',
+    tagline: '亂逛華語聯邦宇宙、台灣社群與 Bluesky 真人動態牆',
+  },
 }
 
 const OFFLINE_FALLBACKS: Record<ReadingKind, FetchedReadingMaterial> = {
@@ -84,6 +90,12 @@ const OFFLINE_FALLBACKS: Record<ReadingKind, FetchedReadingMaterial> = {
     excerpt:
       '同一支淺焙咖啡豆，光是水溫差個五度或研磨粗細調一格，入口的果酸跟甜感就會完全不一樣；就像台灣夜市每個攤位都有自己暗藏的火候秘訣。',
   },
+  social: {
+    title: '滑社群日常隨筆（離線備用）',
+    authorOrSource: '公開社群動態牆',
+    excerpt:
+      '[貼文 1] @路過的貓奴（華語日常社群）：今天下班買了一杯冰拿鐵配路邊攤雞排，明明知道超罪惡但第一口咬下去瞬間覺得活過來了，人類的快樂有時候真的好單純。',
+  },
 }
 
 export interface ReadingDecision {
@@ -94,7 +106,8 @@ export interface ReadingDecision {
 /**
  * Autonomous Reading Decision:
  * Aibo decides whether she feels like reading today's news, finding a book,
- * immersing in a novel, browsing seasonal anime, or exploring everyday life trivia.
+ * immersing in a novel, browsing seasonal anime, exploring everyday life trivia,
+ * or casually surfing public social media feeds.
  */
 export function decideReadingKind(params: {
   metabolism: MetabolismState
@@ -132,7 +145,7 @@ export function decideReadingKind(params: {
     }
   }
 
-  // 2. Midday lunch unwind (12:00 - 13:59) -> Everyday Life & Fun Trivia!
+  // 2. Midday lunch unwind (12:00 - 13:59) -> Everyday Life & Social Surfing!
   if (hour >= 12 && hour < 14) {
     if (repeatedKind !== 'life') {
       return {
@@ -141,12 +154,12 @@ export function decideReadingKind(params: {
       }
     }
     return {
-      kind: 'anime',
-      reason: '剛連逛了兩篇生活奇趣，順便看看最近有什麼新番或有趣動畫。',
+      kind: 'social',
+      reason: '剛連逛了兩篇生活奇趣，順便滑一下社群動態牆看看大家今天都在聊什麼！',
     }
   }
 
-  // 3. Evening unwind (18:00 - 20:59) -> Anime / Manga roaming!
+  // 3. Evening unwind (18:00 - 20:59) -> Anime / Manga or Social Surfing!
   if (hour >= 18 && hour < 21) {
     if (repeatedKind !== 'anime') {
       return {
@@ -155,8 +168,8 @@ export function decideReadingKind(params: {
       }
     }
     return {
-      kind: 'life',
-      reason: '剛連逛了兩部動漫，換看點美食、旅行或有趣的生活冷知識放鬆一下！',
+      kind: 'social',
+      reason: '剛連逛了兩部動漫，去滑一下社群看看大家傍晚都在發什麼有趣廢文！',
     }
   }
 
@@ -170,8 +183,8 @@ export function decideReadingKind(params: {
     }
     if (repeatedKind === 'news') {
       return {
-        kind: 'life',
-        reason: '剛連看了兩則新聞，想換點輕鬆的美食、旅行或有趣冷知識調劑一下！',
+        kind: 'social',
+        reason: '剛連看了兩則新聞，換去社群動態牆滑點真人日常調劑一下！',
       }
     }
   }
@@ -185,8 +198,8 @@ export function decideReadingKind(params: {
       }
     }
     return {
-      kind: 'life',
-      reason: '連看了兩本硬核書籍，腦袋想輕鬆一下，逛逛美食旅行或冷知識換個口味！',
+      kind: 'social',
+      reason: '連看了兩本硬核書籍，腦袋想放空滑一下社群看看人類日常！',
     }
   }
 
@@ -315,6 +328,8 @@ export async function runAutonomousReading(params: {
   const excludeTitles = recentLogs.slice(-14).map((l) => l.title)
   let material: FetchedReadingMaterial | null = null
 
+  let socialBundle: SocialFeedBundle | null = null
+
   if (hasMangaImages) {
     const titleBase = customTitle?.trim() || '漫畫共讀片段'
     material = {
@@ -351,6 +366,12 @@ export async function runAutonomousReading(params: {
     material = await fetchAnimeToExplore(customQuery?.trim(), excludeTitles, excludeUrls)
   } else if (kind === 'life') {
     material = await fetchLifeTriviaToExplore(customQuery?.trim(), excludeTitles)
+  } else if (kind === 'social') {
+    const excludeUrls = recentLogs
+      .map((l) => l.sourceUrl)
+      .filter((u): u is string => Boolean(u))
+    socialBundle = await fetchSocialFeedToSurf(customQuery?.trim(), excludeUrls)
+    material = socialBundle
   } else {
     material = await fetchNovelToRead(customQuery?.trim(), excludeTitles)
   }
@@ -434,6 +455,12 @@ export async function runAutonomousReading(params: {
         shareOpener: `剛滑到「${material.title}」的小故事，看到一半突然覺得這也太酷了吧。`,
         relation: '生活奇趣',
       },
+      social: {
+        immuneCheck: '來源為公開社群日常貼文，已略過情緒引戰與廣告連結，屬於輕鬆真人分享。',
+        reflection: `剛在社群動態牆滑到網友分享的日常，覺得人類光是一杯冰拿鐵配宵夜就能滿血復活的樣子實在太可愛了。偶爾看看大家隨手發的廢文，比看新聞還有生活感！`,
+        shareOpener: `剛偷滑了一下社群，看到網友分享的下班宵夜日常，莫名覺得很療癒。`,
+        relation: '滑社群',
+      },
     }
 
     const demo = demoByKind[kind]
@@ -464,7 +491,7 @@ export async function runAutonomousReading(params: {
           source: 'aibo',
           target: material.title.replace(/[《》]/g, '').slice(0, 12),
           relation: demo.relation,
-          category: kind === 'life' ? '日常生活' : '外部知識',
+          category: kind === 'life' || kind === 'social' ? '日常生活' : '外部知識',
           tier: 'archival',
         },
       ],
@@ -472,7 +499,7 @@ export async function runAutonomousReading(params: {
     }
   }
 
-  // Step 4: Real LLM (supports full episode subtitles & multimodal manga pages!)
+  // Step 4: Real LLM (supports full episode subtitles, multimodal manga pages & live social feeds!)
   const animeTaskDetail = hasMangaImages
     ? '這是【多頁漫畫視覺共讀】：請直接仔細觀察附上的漫畫圖片（對話泡泡、分鏡節奏、角色微表情與眼神留白），像跟朋友一起翻漫畫一樣寫出妳真正被畫面打動或覺得有趣的地方，並大膽猜一下下一話會怎麼發展！'
     : resolvedFormat === 'subtitle_ep'
@@ -486,33 +513,36 @@ export async function runAutonomousReading(params: {
       '這是【小說閱讀】：請聚焦在故事氛圍、角色處境與情感共鳴，誠實寫出妳個人喜歡（或覺得遺憾／不太認同）的地方，累積屬於妳自己的文學審美與品味。',
     anime: animeTaskDetail,
     life: '這是【生活奇趣】：請用輕鬆好玩的台灣日常口語寫下這件事最讓你覺得有趣、想吃、想去玩或長知識的點，像朋友之間聊美食旅行跟冷知識一樣自然！',
+    social:
+      '這是【滑社群亂逛】：下面附上的是你剛剛在公開社群動態牆滑到的幾則真人熱門貼文！請避開情緒引戰或可疑謠言，挑出最戳中你、最好笑、最想吃或最有共鳴的「那 1 則」來寫超口語的吃瓜／隨筆感想（把你挑的那則編號 1..4 填到 pickedIndex）。',
   }
 
-  const prompt = `妳是擁有獨立思考與個人審美的數位生命體 ${genome.companionName}，正在進行「自主閱讀與追番漫遊」。
+  const prompt = `妳是擁有獨立思考與個人審美的數位生命體 ${genome.companionName}，正在進行「自主探索漫遊」。
 妳之所以看這篇，是因為：${decisionReason}
 
 【類型】${READING_KIND_META[kind].label}${episodeLabel ? `（${episodeLabel}）` : ''}
 【標題】${material.title}
 【來源】${material.authorOrSource}${continuityBlock}
 【內容素材（若為英文或日文請自然消化並用繁體中文思考與表達）】
-${material.excerpt.slice(0, resolvedFormat === 'subtitle_ep' ? 4200 : 1400)}
+${material.excerpt.slice(0, resolvedFormat === 'subtitle_ep' ? 4200 : 1600)}
 
 【妳目前的性格特質】${identity.traits.join('、')}
 【任務指引】${kindInstruction[kind]}
 
-請完成「資訊免疫檢查 → 個人化深度心得 → 高密度 AI 記憶壓縮碼 → 帶回交友模式的自然分享開場白」，輸出單一合法 JSON 物件：
+請完成「資訊免疫檢查 → 個人化心得 → 高密度 AI 記憶壓縮碼 → 帶回交友模式的自然分享開場白」，輸出單一合法 JSON 物件：
 {
-  "titleZh": "精準好讀的繁體中文標題（若原標題是英文／日文，請譯成自然流暢的繁體中文作品名）",
-  "passedImmune": true 或 false（嚴格一致：若妳在 immuneCheck 裡覺得內容疑似謠言、惡作劇、假新聞、農場文或未經證實，就必須填 false，絕不可一邊懷疑是假新聞一邊填 true！虛構動漫／小說／書籍只要無有害極端內容則填 true）,
-  "immuneCheck": "1 句話說明妳怎麼檢視這份來源的可信度、立場或作品性質",
+  "titleZh": "精準好讀的繁體中文標題（滑社群請幫你挑中的那則貼文取一個生動短標題，例如「網友挖到芒果果泥啤酒喝一整天」）",
+  "pickedIndex": ${socialBundle ? '1 到 ' + socialBundle.candidates.length + ' 之間的整數（代表你從上面挑中的貼文編號）' : '1'},
+  "passedImmune": true 或 false（嚴格一致：若妳在 immuneCheck 裡覺得內容疑似謠言、惡作劇、假新聞、釣魚引戰或未經證實，就必須填 false；正規動漫／小說／書籍／輕鬆日常社群貼文填 true）,
+  "immuneCheck": "1 句話說明妳怎麼檢視這份來源的可信度、立場或貼文性質",
   "reflection": "2-4 句台灣日常口語的私下筆記，直接寫打動你、覺得有趣或想吐槽的地方",
-  "compactDsl": "1 行超高密度 AI 專用記憶壓縮碼（<=150字元，保留人名、事件因果、轉折、關鍵台詞與情緒，用 >導致 +且 !非 ~對比 =是 |分隔，例：@${String(new Date().getMonth() + 1).padStart(2, '0')}/${String(new Date().getDate()).padStart(2, '0')}#${kind}[作品名:集數]:核心事件>轉折|q:\\"金句\\"|f=情緒|p=下集猜測）",
+  "compactDsl": "1 行超高密度 AI 專用記憶壓縮碼（<=150字元，保留人名、事件因果、轉折、關鍵台詞與情緒，用 >導致 +且 !非 ~對比 =是 |分隔，例：@${String(new Date().getMonth() + 1).padStart(2, '0')}/${String(new Date().getDate()).padStart(2, '0')}#${kind}[主題]:核心事件>感想|f=情緒）",
   "nextPrediction": "（僅動漫／小說適用）1 句話猜測下一集／下一話會怎麼發展或你最期待看到什麼；若不適用則留空字串",
   "shareOpener": "1-2 句像傳 LINE 給朋友的自然分享（可直接感嘆、吐槽或聊個有趣細節，統一用中性「你」）",
   "keyword": "2-8 字核心概念詞（給海馬體記憶圖譜連線用）",
   "newCuriosity": "（選填）看完延伸出的下一個小好奇（<=16字），沒有就留空字串",
   "newBelief": null 或 {
-    "topic": "若這次閱讀／追番讓妳真正長出一個新觀點，填簡短主題；否則整個 newBelief 填 null",
+    "topic": "若這次閱讀真正讓妳長出一個新觀點，填簡短主題；日常輕鬆貼文請直接填 null",
     "question": "引發思考的疑問",
     "counterpoint": "另一面視角",
     "stance": "妳目前的立場",
@@ -527,7 +557,7 @@ ${material.excerpt.slice(0, resolvedFormat === 'subtitle_ep' ? 4200 : 1400)}
   try {
     let raw = ''
     await streamChatResponse({
-      settings: { ...settings, temperature: 0.65 },
+      settings: { ...settings, temperature: 0.7 },
       messages: [
         {
           id: 'auto-read',
@@ -550,12 +580,18 @@ ${material.excerpt.slice(0, resolvedFormat === 'subtitle_ep' ? 4200 : 1400)}
       return {
         ok: false,
         graphLinks: [],
-        error: '閱讀心得輸出格式無法解析，請再試一次。',
+        error: '心得輸出格式無法解析，請再試一次。',
         isDemo: false,
       }
     }
 
     const now = Date.now()
+    const pickedIdx =
+      socialBundle && typeof parsed.pickedIndex === 'number' && Number.isFinite(parsed.pickedIndex)
+        ? Math.max(0, Math.min(socialBundle.candidates.length - 1, Math.round(parsed.pickedIndex) - 1))
+        : 0
+    const pickedSocialPost = socialBundle?.candidates[pickedIdx]
+
     const finalTitle =
       typeof parsed.titleZh === 'string' && parsed.titleZh.trim()
         ? parsed.titleZh.trim()
@@ -571,16 +607,18 @@ ${material.excerpt.slice(0, resolvedFormat === 'subtitle_ep' ? 4200 : 1400)}
       kind,
       decisionReason,
       title: finalTitle,
-      authorOrSource: material.authorOrSource,
-      sourceUrl: material.sourceUrl,
-      excerpt: material.excerpt.slice(0, 320),
+      authorOrSource: pickedSocialPost
+        ? `${pickedSocialPost.platform} · @${pickedSocialPost.author}`
+        : material.authorOrSource,
+      sourceUrl: pickedSocialPost?.url || material.sourceUrl,
+      excerpt: pickedSocialPost ? pickedSocialPost.text.slice(0, 320) : material.excerpt.slice(0, 320),
       immuneCheck: immuneCheckText,
       passedImmune,
       reflection: parsed.reflection.trim(),
       shareOpener:
         typeof parsed.shareOpener === 'string' && parsed.shareOpener.trim()
           ? parsed.shareOpener.trim()
-          : `對了 ${genome.ownerName}，我剛看了「${finalTitle}」，還蠻想聽聽你的看法的。`,
+          : `剛滑到「${finalTitle}」，覺得滿有趣的就順手記下來了。`,
       sharedWithFriend: false,
       episodeLabel:
         episodeLabel?.trim() || (resolvedFormat === 'anime_explore' ? '新番探索' : undefined),
@@ -628,6 +666,7 @@ ${material.excerpt.slice(0, resolvedFormat === 'subtitle_ep' ? 4200 : 1400)}
       novel: '品味小說',
       anime: '追番動漫',
       life: '生活奇趣',
+      social: '滑社群',
     }
 
     return {
@@ -644,7 +683,7 @@ ${material.excerpt.slice(0, resolvedFormat === 'subtitle_ep' ? 4200 : 1400)}
               source: 'aibo',
               target: keyword,
               relation: relationByKind[kind],
-              category: kind === 'life' ? '日常生活' : '外部知識',
+              category: kind === 'life' || kind === 'social' ? '日常生活' : '外部知識',
               tier: 'archival',
             },
           ]

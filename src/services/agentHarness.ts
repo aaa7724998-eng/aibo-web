@@ -116,6 +116,7 @@ const READING_KIND_LABEL: Record<ReadingLog['kind'], string> = {
   novel: '小說',
   anime: '動漫',
   life: '生活',
+  social: '社群',
 }
 
 function extractRecallTokens(text: string): string[] {

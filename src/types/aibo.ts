@@ -99,7 +99,7 @@ export interface SoloReflectionRecord {
   timestamp: number
 }
 
-export type ReadingKind = 'news' | 'book' | 'novel' | 'anime' | 'life'
+export type ReadingKind = 'news' | 'book' | 'novel' | 'anime' | 'life' | 'social'
 
 export type ReadingMediaFormat = 'anime_explore' | 'subtitle_ep' | 'manga_pages'
 
