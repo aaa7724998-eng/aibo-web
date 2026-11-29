@@ -98,7 +98,9 @@ export interface SoloReflectionRecord {
   timestamp: number
 }
 
-export type ReadingKind = 'news' | 'book' | 'novel'
+export type ReadingKind = 'news' | 'book' | 'novel' | 'anime'
+
+export type ReadingMediaFormat = 'anime_explore' | 'subtitle_ep' | 'manga_pages'
 
 export interface ReadingLog {
   id: string
@@ -113,6 +115,9 @@ export interface ReadingLog {
   reflection: string
   shareOpener: string
   sharedWithFriend: boolean
+  episodeLabel?: string
+  nextPrediction?: string
+  mediaFormat?: ReadingMediaFormat
   createdAt: number
 }
 

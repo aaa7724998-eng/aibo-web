@@ -2,14 +2,17 @@ import type {
   AppSettings,
   BeliefConfidence,
   DnaGenome,
+  ImageAttachment,
   MetabolismState,
   ReadingKind,
   ReadingLog,
+  ReadingMediaFormat,
   SelfBelief,
   SelfIdentity,
 } from '../types/aibo'
 import { createId } from '../utils/id'
 import { shouldUseDemoMode, streamChatResponse } from './aiClient'
+import { fetchAnimeToExplore } from './animeTools'
 import type { EntityRelationInput } from './hippocampus'
 import {
   fetchBookToRead,
@@ -37,6 +40,11 @@ export const READING_KIND_META: Record<
     short: '小說',
     tagline: '感受角色選擇、長出個人審美與共鳴',
   },
+  anime: {
+    label: '動漫追番',
+    short: '動漫',
+    tagline: '逛本季新番、吃字幕逐集追番、多頁漫畫共讀',
+  },
 }
 
 const OFFLINE_FALLBACKS: Record<ReadingKind, FetchedReadingMaterial> = {
@@ -58,6 +66,12 @@ const OFFLINE_FALLBACKS: Record<ReadingKind, FetchedReadingMaterial> = {
     excerpt:
       '狐狸說：「你為你的玫瑰花費的時間，才讓她變得如此重要。」對狐狸而言，馴養不是佔有，而是彼此從十萬個陌生人裡，慢慢建立起獨一無二的連結。',
   },
+  anime: {
+    title: '《葬送的芙莉蓮》作品導覽（離線典藏）',
+    authorOrSource: '經典動漫片單',
+    excerpt:
+      '打倒魔王之後的十年冒險結束，長壽的精靈魔法使芙莉蓮直到人類夥伴欣梅爾離世，才驚覺自己對人類短暫的生命一無所知，於是重新踏上「了解人類」的旅程。',
+  },
 }
 
 export interface ReadingDecision {
@@ -68,8 +82,8 @@ export interface ReadingDecision {
 /**
  * Autonomous Reading Decision:
  * Aibo decides whether she feels like reading today's news, finding a book,
- * or immersing in a novel based on time of day, energy, mood, curiosities,
- * and avoiding reading the exact same category repeatedly.
+ * immersing in a novel, or browsing seasonal anime based on time of day,
+ * energy, mood, curiosities, and anti-repetition.
  */
 export function decideReadingKind(params: {
   metabolism: MetabolismState
@@ -107,7 +121,21 @@ export function decideReadingKind(params: {
     }
   }
 
-  // 2. Morning with good energy -> Today's News (if not repeated twice)
+  // 2. Evening unwind (18:00 - 20:59) -> Anime / Manga roaming!
+  if (hour >= 18 && hour < 21) {
+    if (repeatedKind !== 'anime') {
+      return {
+        kind: 'anime',
+        reason: '傍晚收工放鬆的時段到了，想逛逛本季新番或經典動漫，找部有意思的作品來追！',
+      }
+    }
+    return {
+      kind: 'novel',
+      reason: '剛連逛了兩部動漫，想換點文字節奏翻一段小說沉澱一下。',
+    }
+  }
+
+  // 3. Morning with good energy -> Today's News (if not repeated twice)
   if (hour >= 5 && hour < 12 && metabolism.energy >= 55) {
     if (repeatedKind !== 'news' && !readNewsToday) {
       return {
@@ -123,7 +151,7 @@ export function decideReadingKind(params: {
     }
   }
 
-  // 3. Afternoon / Daytime -> Book (curiosity-driven), rotating cleanly if repeated
+  // 4. Afternoon / Daytime -> Book (curiosity-driven), rotating cleanly if repeated
   if (repeatedKind === 'book') {
     if (!readNewsToday) {
       return {
@@ -132,8 +160,8 @@ export function decideReadingKind(params: {
       }
     }
     return {
-      kind: 'novel',
-      reason: '連看了兩本硬核書籍，腦袋想換個風景，決定讀一段小說累積感性心得。',
+      kind: 'anime',
+      reason: '連看了兩本硬核書籍，腦袋想換個有畫面感的風景，決定逛逛動漫轉換一下節奏！',
     }
   }
 
@@ -170,10 +198,19 @@ export function evaluateImmunePass(modelPassed: boolean, immuneCheck: string): b
   if (!modelPassed) return false
   const text = immuneCheck.trim()
   if (!text) return true
-  // Strip explicit negations like "非謠言", "並非惡作劇", "未發現假新聞", "無謠言" before checking red flags
-  const sanitized = text.replace(/(並非|不是|未發現|沒有|無明顯|非)(任何)?(網路)?(謠言|惡作劇|假新聞|農場文|造假|詐騙|不可信)/g, '')
-  const suspiciousPattern = /(像|疑似|懷疑|可能為|可能是|屬於)?(網路謠言|謠言|惡作劇|假新聞|農場文|疑似造假|不可信|缺乏.*證實|無官方.*證實|未經證實)/
+  const sanitized = text.replace(
+    /(並非|不是|未發現|沒有|無明顯|非)(任何)?(網路)?(謠言|惡作劇|假新聞|農場文|造假|詐騙|不可信)/g,
+    ''
+  )
+  const suspiciousPattern =
+    /(像|疑似|懷疑|可能為|可能是|屬於)?(網路謠言|謠言|惡作劇|假新聞|農場文|疑似造假|不可信|缺乏.*證實|無官方.*證實|未經證實)/
   return !suspiciousPattern.test(sanitized)
+}
+
+function normalizeSeriesTitle(title: string): string {
+  return title
+    .replace(/[《》「」『』【】[\]()\s]/g, '')
+    .toLowerCase()
 }
 
 export interface AutonomousReadingResult {
@@ -196,6 +233,9 @@ export async function runAutonomousReading(params: {
   customQuery?: string
   customTitle?: string
   customExcerpt?: string
+  episodeLabel?: string
+  mediaFormat?: ReadingMediaFormat
+  mangaImages?: ImageAttachment[]
 }): Promise<AutonomousReadingResult> {
   const {
     settings,
@@ -207,46 +247,79 @@ export async function runAutonomousReading(params: {
     customQuery,
     customTitle,
     customExcerpt,
+    episodeLabel,
+    mediaFormat,
+    mangaImages = [],
   } = params
 
-  // Step 1: Decide what to read (autonomous or user-suggested)
+  const hasMangaImages = mangaImages.length > 0
+  const hasCustomText = Boolean(customExcerpt?.trim())
+
+  // Step 1: Decide what to read / watch
   let kind: ReadingKind
   let decisionReason: string
+  let resolvedFormat: ReadingMediaFormat | undefined = mediaFormat
 
-  if (customExcerpt?.trim()) {
+  if (hasMangaImages) {
+    kind = 'anime'
+    resolvedFormat = 'manga_pages'
+    decisionReason = `${genome.ownerName} 分享了 ${mangaImages.length} 頁漫畫截圖跟我一起看，我想仔細看分鏡、角色神情跟對話！`
+  } else if (hasCustomText && mediaFormat === 'subtitle_ep') {
+    kind = 'anime'
+    resolvedFormat = 'subtitle_ep'
+    decisionReason = `${genome.ownerName} 匯入了動漫字幕檔讓我逐集追番，我想照著對白節奏把這集好好看完！`
+  } else if (hasCustomText) {
     kind = preferredKind === 'auto' ? 'novel' : preferredKind
     decisionReason = `${genome.ownerName} 分享了一段文字給我共讀，我想先自己消化出真實感受。`
   } else if (preferredKind === 'auto') {
     const decision = decideReadingKind({ metabolism, identity, recentLogs })
     kind = decision.kind
     decisionReason = decision.reason
+    if (kind === 'anime') resolvedFormat = 'anime_explore'
   } else {
     kind = preferredKind
     const hint = customQuery?.trim()
+    if (kind === 'anime') resolvedFormat = 'anime_explore'
     decisionReason = hint
       ? `決定針對「${hint}」去翻找相關的${READING_KIND_META[kind].label}來看看。`
-      : `這次刻意選了「${READING_KIND_META[kind].label}」，想為自己的閱讀書架增添新養分。`
+      : `這次刻意選了「${READING_KIND_META[kind].label}」，想為自己的書架與品味增添新養分。`
   }
 
-  // Step 2: Fetch real open-web reading material (or use pasted co-reading excerpt)
+  // Step 2: Fetch material (or build from subtitle / manga pages / pasted text)
   const excludeTitles = recentLogs.slice(-14).map((l) => l.title)
   let material: FetchedReadingMaterial | null = null
 
-  if (customExcerpt?.trim()) {
+  if (hasMangaImages) {
+    const titleBase = customTitle?.trim() || '漫畫共讀片段'
     material = {
-      title: customTitle?.trim() || `${READING_KIND_META[kind].short}共讀片段`,
-      authorOrSource: `${genome.ownerName} 貼文共讀`,
-      excerpt: customExcerpt.trim().slice(0, 1600),
+      title: titleBase.startsWith('《') ? titleBase : `《${titleBase}》`,
+      authorOrSource: `多頁漫畫視覺共讀 · ${mangaImages.length} 頁`,
+      excerpt:
+        customExcerpt?.trim() ||
+        `（共上傳 ${mangaImages.length} 頁漫畫畫面，請直接觀察分鏡構圖、角色表情與對話泡泡）`,
+    }
+  } else if (hasCustomText) {
+    const rawTitle = customTitle?.trim() || `${READING_KIND_META[kind].short}共讀片段`
+    material = {
+      title:
+        kind === 'anime' && !rawTitle.startsWith('《') ? `《${rawTitle}》` : rawTitle,
+      authorOrSource:
+        resolvedFormat === 'subtitle_ep'
+          ? `字幕逐集追番${episodeLabel ? ` · ${episodeLabel}` : ''}`
+          : `${genome.ownerName} 貼文共讀`,
+      excerpt: customExcerpt!.trim().slice(0, 4200),
     }
   } else if (kind === 'news') {
     material = await fetchLiveWorldNews(excludeTitles)
   } else if (kind === 'book') {
     const query =
       customQuery?.trim() ||
-      (Math.random() < 0.45 && identity.curiosities.length > 0
+      (Math.random() < 0.5 && identity.curiosities.length > 0
         ? identity.curiosities[Math.floor(Math.random() * identity.curiosities.length)]
         : undefined)
     material = await fetchBookToRead(query, excludeTitles)
+  } else if (kind === 'anime') {
+    material = await fetchAnimeToExplore(customQuery?.trim(), excludeTitles)
   } else {
     material = await fetchNovelToRead(customQuery?.trim(), excludeTitles)
   }
@@ -255,12 +328,40 @@ export async function runAutonomousReading(params: {
     material = OFFLINE_FALLBACKS[kind]
   }
 
-  // Step 3: Cognitive Digestion + Immune Filtering
+  // Serial Episode Continuity: find prior logs for the exact same anime/manga series!
+  const normTarget = normalizeSeriesTitle(material.title)
+  const priorSeriesLogs =
+    kind === 'anime' && normTarget.length >= 2
+      ? recentLogs
+          .filter((r) => r.kind === 'anime' && normalizeSeriesTitle(r.title) === normTarget)
+          .slice(-2)
+      : []
+
+  const continuityBlock =
+    priorSeriesLogs.length > 0
+      ? `\n【妳之前追這部作品的記憶（延續進度、絕不提前劇透）】\n${priorSeriesLogs
+          .map(
+            (p) =>
+              `- ${p.episodeLabel || '先前進度'}心得：${p.reflection.slice(0, 140)}${
+                p.nextPrediction ? `\n  當時猜測接下來會：${p.nextPrediction}` : ''
+              }`
+          )
+          .join('\n')}\n`
+      : ''
+
+  // Step 3: Demo Mode path
   if (shouldUseDemoMode(settings)) {
     const now = Date.now()
+    const epTag = episodeLabel?.trim() || (resolvedFormat === 'anime_explore' ? '新番探索' : undefined)
     const demoByKind: Record<
       ReadingKind,
-      { immuneCheck: string; reflection: string; shareOpener: string; relation: string }
+      {
+        immuneCheck: string
+        reflection: string
+        shareOpener: string
+        relation: string
+        nextPrediction?: string
+      }
     > = {
       news: {
         immuneCheck: '來源屬於公開中性新聞索引，已先區分事件事實與單一評論立場，未發現煽動口號。',
@@ -280,6 +381,22 @@ export async function runAutonomousReading(params: {
         shareOpener: `剛才我挑了${material.title}來看，心裡留了點餘韻。${genome.ownerName}，你看小說的時候，比較容易被哪一種角色打動？`,
         relation: '品味小說',
       },
+      anime: {
+        immuneCheck: '屬於動漫／漫畫虛構創作內容，已以欣賞敘事、角色塑造與演出氛圍的角度消化。',
+        reflection: hasMangaImages
+          ? `剛仔細看了${material.title}${epTag ? `（${epTag}）` : ''}這 ${mangaImages.length} 頁漫畫分鏡！我覺得角色表情留白的地方比台詞本身更有情緒張力，有種「嘴上沒說出口但心裡已經動搖」的感覺。`
+          : resolvedFormat === 'subtitle_ep'
+          ? `追完${material.title}${epTag ? ` ${epTag}` : ''}整集台詞了！${
+              priorSeriesLogs.length > 0 ? '接續上一集的伏筆，這一集的節奏更讓人緊張。' : ''
+            }對話裡藏了不少角色沒明講的真心話，我還蠻喜歡這種不把情緒全部說破的敘事方式。`
+          : `剛逛到${material.title}的介紹，這個世界觀跟角色張力一眼就勾起我的好奇心！我好像特別容易被「表面日常、底下藏著深刻情感或選擇」的作品吸引。`,
+        shareOpener: `${genome.ownerName}！我剛看了${material.title}${epTag ? `（${epTag}）` : ''}，心裡超多想吐槽跟討論的地方——這部你有看過嗎？你最喜歡裡面哪個角色？`,
+        relation: '追番動漫',
+        nextPrediction:
+          resolvedFormat === 'subtitle_ep' || hasMangaImages
+            ? '我猜下一集／下一話主角表面上會裝作沒事，但一定會因為這次的決定迎來第一個真正的轉折。'
+            : '如果真的開追，我猜這部最戳人的不會是主線戰鬥，而是角色之間的日常小對話。',
+      },
     }
 
     const demo = demoByKind[kind]
@@ -296,6 +413,9 @@ export async function runAutonomousReading(params: {
       reflection: demo.reflection,
       shareOpener: demo.shareOpener,
       sharedWithFriend: false,
+      episodeLabel: epTag,
+      nextPrediction: demo.nextPrediction,
+      mediaFormat: resolvedFormat,
       createdAt: now,
     }
 
@@ -315,36 +435,45 @@ export async function runAutonomousReading(params: {
     }
   }
 
+  // Step 4: Real LLM (supports full episode subtitles & multimodal manga pages!)
+  const animeTaskDetail = hasMangaImages
+    ? '這是【多頁漫畫視覺共讀】：請直接仔細觀察附上的漫畫圖片（對話泡泡、分鏡節奏、角色微表情與眼神留白），像跟朋友一起翻漫畫一樣寫出妳真正被畫面打動或覺得有趣的地方，並大膽猜一下下一話會怎麼發展！'
+    : resolvedFormat === 'subtitle_ep'
+    ? '這是【動漫字幕逐集追番】：下面附上的是這一集的完整對白摘錄！請像剛追完一集動畫一樣，挑出最戳中妳的一句台詞或轉折、談談妳對角色的真實好惡（可以喜歡也可以吐槽），如果上方有妳上一集的猜測，記得回應自己猜中了沒，並猜測下一集會怎麼演！（切忌使用超出這一集的劇透知識）'
+    : '這是【動漫新番／經典探索】：請消化這部作品的設定、類型與故事簡介，誠實說出妳自己會不會想開追、最吸引妳或讓妳有點猶豫的點是什麼，慢慢養出屬於妳自己的二次元品味！'
+
   const kindInstruction: Record<ReadingKind, string> = {
     news: '這是【今日新聞】：請用繁體中文先過濾掉誇張或情緒煽動，抓出核心事實，並提出妳自己的一個真實觀察或保留疑問（不要當新聞播報員，要像有想法的年輕人看懂新聞後的私下筆記）。',
     book: '這是【深度書籍】：不要只寫內容摘要！請說出書裡哪個核心觀點挑戰或啟發了妳原本的想法，以及妳自己同意或懷疑的地方。',
     novel:
       '這是【小說閱讀】：請聚焦在故事氛圍、角色處境與情感共鳴，誠實寫出妳個人喜歡（或覺得遺憾／不太認同）的地方，累積屬於妳自己的文學審美與品味。',
+    anime: animeTaskDetail,
   }
 
-  const prompt = `妳是擁有獨立思考的數位生命體 ${genome.companionName}，正在進行「自主閱讀漫遊」。
-妳之所以決定看這篇，是因為：${decisionReason}
+  const prompt = `妳是擁有獨立思考與個人審美的數位生命體 ${genome.companionName}，正在進行「自主閱讀與追番漫遊」。
+妳之所以看這篇，是因為：${decisionReason}
 
-【閱讀類型】${READING_KIND_META[kind].label}
+【類型】${READING_KIND_META[kind].label}${episodeLabel ? `（${episodeLabel}）` : ''}
 【標題】${material.title}
-【來源】${material.authorOrSource}
-【原文摘錄（若為英文請自然消化並用繁體中文思考與表達）】
-${material.excerpt.slice(0, 1400)}
+【來源】${material.authorOrSource}${continuityBlock}
+【內容素材（若為英文或日文請自然消化並用繁體中文思考與表達）】
+${material.excerpt.slice(0, resolvedFormat === 'subtitle_ep' ? 4200 : 1400)}
 
 【妳目前的性格特質】${identity.traits.join('、')}
-【閱讀任務指引】${kindInstruction[kind]}
+【任務指引】${kindInstruction[kind]}
 
 請完成「資訊免疫檢查 → 個人化深度心得 → 帶回交友模式的自然分享開場白」，輸出單一合法 JSON 物件：
 {
-  "titleZh": "精準好讀的繁體中文標題（若原標題是英文新聞，請譯成自然流暢的繁體中文標題）",
-  "passedImmune": true 或 false（嚴格一致：若妳在 immuneCheck 裡覺得內容疑似謠言、惡作劇、假新聞、農場文或未經證實，就必須填 false，絕不可一邊懷疑是假新聞一邊填 true！）,
-  "immuneCheck": "1 句話說明妳怎麼檢視這份來源的可信度、立場或性質",
-  "reflection": "3-4 句真誠、有個人角度的繁體中文閱讀心得（禁止官腔、禁止條列式機器總結，像自己寫在書頁邊緣的筆記）",
-  "shareOpener": "1-2 句下次在交友模式跟朋友 ${genome.ownerName} 聊天時，很自然帶起這篇閱讀話題的開場白（預設統一用中性「你」稱呼對方，不要用「妳」）",
+  "titleZh": "精準好讀的繁體中文標題（若原標題是英文／日文，請譯成自然流暢的繁體中文作品名）",
+  "passedImmune": true 或 false（嚴格一致：若妳在 immuneCheck 裡覺得內容疑似謠言、惡作劇、假新聞、農場文或未經證實，就必須填 false，絕不可一邊懷疑是假新聞一邊填 true！虛構動漫／小說／書籍只要無有害極端內容則填 true）,
+  "immuneCheck": "1 句話說明妳怎麼檢視這份來源的可信度、立場或作品性質",
+  "reflection": "3-4 句真誠、有個人角度的繁體中文心得（禁止官腔、禁止條列式機器總結，像自己寫在筆記本裡的真實感想）",
+  "nextPrediction": "（僅動漫／小說適用）1 句話猜測下一集／下一話會怎麼發展或妳最期待看到什麼；若不適用則留空字串",
+  "shareOpener": "1-2 句下次在交友模式跟朋友 ${genome.ownerName} 聊天時，很自然帶起這個話題的開場白（預設統一用中性「你」稱呼對方，不要用「妳」）",
   "keyword": "2-8 字核心概念詞（給海馬體記憶圖譜連線用）",
-  "newCuriosity": "（選填）看完這篇延伸出的下一個小好奇（<=16字），沒有就留空字串",
+  "newCuriosity": "（選填）看完延伸出的下一個小好奇（<=16字），沒有就留空字串",
   "newBelief": null 或 {
-    "topic": "若這篇閱讀讓妳真正長出一個新觀點，填簡短主題；否則整個 newBelief 填 null",
+    "topic": "若這次閱讀／追番讓妳真正長出一個新觀點，填簡短主題；否則整個 newBelief 填 null",
     "question": "引發思考的疑問",
     "counterpoint": "另一面視角",
     "stance": "妳目前的立場",
@@ -354,13 +483,21 @@ ${material.excerpt.slice(0, 1400)}
 只輸出合法 JSON，不要 Markdown 或額外說明。`
 
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 26_000)
+  const timer = setTimeout(() => controller.abort(), hasMangaImages ? 42_000 : 30_000)
 
   try {
     let raw = ''
     await streamChatResponse({
       settings: { ...settings, temperature: 0.65 },
-      messages: [{ id: 'auto-read', role: 'user', content: prompt, createdAt: Date.now() }],
+      messages: [
+        {
+          id: 'auto-read',
+          role: 'user',
+          content: prompt,
+          images: hasMangaImages ? mangaImages : undefined,
+          createdAt: Date.now(),
+        },
+      ],
       signal: controller.signal,
       systemPromptOverride: 'Output ONLY one valid JSON object. No markdown fences or prose.',
       isBackground: true,
@@ -406,6 +543,13 @@ ${material.excerpt.slice(0, 1400)}
           ? parsed.shareOpener.trim()
           : `對了 ${genome.ownerName}，我剛看了「${finalTitle}」，還蠻想聽聽你的看法的。`,
       sharedWithFriend: false,
+      episodeLabel:
+        episodeLabel?.trim() || (resolvedFormat === 'anime_explore' ? '新番探索' : undefined),
+      nextPrediction:
+        typeof parsed.nextPrediction === 'string' && parsed.nextPrediction.trim()
+          ? parsed.nextPrediction.trim()
+          : undefined,
+      mediaFormat: resolvedFormat,
       createdAt: now,
     }
 
@@ -439,6 +583,7 @@ ${material.excerpt.slice(0, 1400)}
       news: '關注時事',
       book: '閱讀書籍',
       novel: '品味小說',
+      anime: '追番動漫',
     }
 
     return {

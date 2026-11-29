@@ -264,4 +264,58 @@ describe('Autonomous Reading Engine (News / Books / Novels)', () => {
     ).toBe(true)
     expect(evaluateImmunePass(false, '來源可信')).toBe(false)
   })
+
+  it('parses SRT and ASS anime subtitles cleanly and runs episode-by-episode Demo tracking', async () => {
+    const { parseSubtitleFile } = await import('./animeTools')
+    const { decideReadingKind, runAutonomousReading } = await import('./readingEngine')
+    const { DEFAULT_GENOME: genome, createInitialIdentity, INITIAL_METABOLISM: meta } =
+      await import('../config/defaultGenome')
+    const { DEFAULT_SETTINGS } = await import('../config/providers')
+
+    const srt = `1
+00:00:01,000 --> 00:00:04,000
+<i>十年真的只是一瞬間啊。</i>
+
+2
+00:00:05,000 --> 00:00:08,500
+為什麼我沒有更早去了解他呢？`
+    const parsedSrt = parseSubtitleFile(srt, '[Sub] 葬送的芙莉蓮 - 01 [1080p].srt')
+    expect(parsedSrt.guessedSeries).toBe('葬送的芙莉蓮')
+    expect(parsedSrt.guessedEpisode).toBe('第 1 集')
+    expect(parsedSrt.lineCount).toBe(2)
+    expect(parsedSrt.dialogue).toContain('十年真的只是一瞬間啊。')
+    expect(parsedSrt.dialogue).not.toContain('<i>')
+
+    const ass = `[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:10.00,0:00:13.00,Default,,0,0,0,,{\\an8}我們再去看看半世紀流星雨吧！`
+    const parsedAss = parseSubtitleFile(ass, 'Frieren.S01E02.CHT.ass')
+    expect(parsedAss.guessedEpisode).toBe('第 2 集')
+    expect(parsedAss.dialogue).toBe('我們再去看看半世紀流星雨吧！')
+
+    const evening = decideReadingKind({
+      metabolism: { ...meta, energy: 70, valence: 0.2 },
+      identity: createInitialIdentity(),
+      recentLogs: [],
+      now: new Date(2026, 10, 29, 19, 30, 0),
+    })
+    expect(evening.kind).toBe('anime')
+
+    const ep1 = await runAutonomousReading({
+      settings: DEFAULT_SETTINGS,
+      genome,
+      identity: createInitialIdentity(),
+      metabolism: meta,
+      recentLogs: [],
+      preferredKind: 'anime',
+      customTitle: '葬送的芙莉蓮',
+      episodeLabel: '第 1 集',
+      customExcerpt: parsedSrt.dialogue,
+      mediaFormat: 'subtitle_ep',
+    })
+    expect(ep1.ok).toBe(true)
+    expect(ep1.log?.kind).toBe('anime')
+    expect(ep1.log?.episodeLabel).toBe('第 1 集')
+    expect(ep1.log?.nextPrediction).toBeTruthy()
+  })
 })

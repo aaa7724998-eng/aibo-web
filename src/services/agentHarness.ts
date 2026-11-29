@@ -124,17 +124,17 @@ ${beliefSection}${
     sections.push(`## 最近的內心獨白\n${workingThoughts.trim().slice(0, 380)}`)
   }
 
-  const passedReadings = readingLogs.filter((r) => r.passedImmune).slice(-3)
+  const passedReadings = readingLogs.filter((r) => r.passedImmune).slice(-4)
   if (passedReadings.length > 0) {
-    const kindLabel = { news: '新聞', book: '書籍', novel: '小說' } as const
+    const kindLabel = { news: '新聞', book: '書籍', novel: '小說', anime: '動漫' } as const
     const readingLines = passedReadings
       .map(
         (r) =>
-          `- [${kindLabel[r.kind]}] ${r.title}：${r.reflection.slice(0, 150)}`
+          `- [${kindLabel[r.kind]}] ${r.title}${r.episodeLabel ? `（${r.episodeLabel}）` : ''}：${r.reflection.slice(0, 150)}`
       )
       .join('\n')
     sections.push(
-      `## 我最近自己看過的新聞、書與小說心得（聊到相關話題或想分享生活時可自然提起）\n${readingLines}`
+      `## 我最近自己看過的新聞、書、小說與動漫心得（聊到相關話題或想分享生活時可自然提起）\n${readingLines}`
     )
   }
 

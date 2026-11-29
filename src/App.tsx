@@ -491,23 +491,31 @@ export default function App() {
     setIsThinkingSolo(false)
   }
 
-  // Cultivation Mode: Autonomous Reading Room (news / books / novels / co-reading)
+  // Cultivation Mode: Autonomous Reading Room (news / books / novels / anime & manga)
   const handleRunAutonomousReading = async (opts: ReadingRequestOptions) => {
     if (isReadingWeb) return
     setIsReadingWeb(true)
     setReadingError(null)
     setActiveExpression('1desk')
     setCaption(
-      opts.customExcerpt
+      opts.mangaImages && opts.mangaImages.length > 0
+        ? `正在仔細看這 ${opts.mangaImages.length} 頁漫畫分鏡與表情…`
+        : opts.mediaFormat === 'subtitle_ep'
+        ? `正在逐集細讀《${opts.customTitle || '動漫'}》${opts.episodeLabel || ''}的對白…`
+        : opts.customExcerpt
         ? '正在細讀你分享給我的這段文字…'
         : opts.preferredKind === 'auto'
-        ? '正在自己決定要看今日新聞、找書還是翻小說…'
+        ? '正在自己決定要看今日新聞、找書、翻小說還是逛動漫…'
         : `正在尋找${READING_KIND_META[opts.preferredKind].label}並寫下心得…`
     )
     pushMindLog(
       'tool',
       'READING',
-      opts.customExcerpt
+      opts.mangaImages && opts.mangaImages.length > 0
+        ? `啟動多頁漫畫視覺共讀：《${opts.customTitle || '漫畫'}》（${opts.mangaImages.length} 頁）`
+        : opts.mediaFormat === 'subtitle_ep'
+        ? `啟動動漫字幕逐集追番：《${opts.customTitle || '動漫'}》${opts.episodeLabel || ''}`
+        : opts.customExcerpt
         ? `開始共讀朋友分享的段落：${opts.customTitle || '貼文共讀'}`
         : `啟動閱讀漫遊（模式：${opts.preferredKind}${opts.customQuery ? `，關鍵字：${opts.customQuery}` : ''}）`
     )
@@ -522,6 +530,9 @@ export default function App() {
       customQuery: opts.customQuery,
       customTitle: opts.customTitle,
       customExcerpt: opts.customExcerpt,
+      episodeLabel: opts.episodeLabel,
+      mediaFormat: opts.mediaFormat,
+      mangaImages: opts.mangaImages,
     })
 
     if (res.ok && res.log) {

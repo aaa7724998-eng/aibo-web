@@ -8,6 +8,8 @@ import {
   Compass,
   ExternalLink,
   Feather,
+  Film,
+  ImagePlus,
   Loader2,
   MessageCircle,
   MessageCircleWarning,
@@ -22,10 +24,14 @@ import {
   ThumbsDown,
   ThumbsUp,
   Trash2,
+  Tv,
+  Upload,
   UserCheck,
+  X,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ACQUAINTANCE_STAGE_META } from '../config/defaultGenome'
+import { parseSubtitleFile } from '../services/animeTools'
 import {
   CURATED_THINKING_TOPICS,
   SPARRING_QUICK_CHALLENGES,
@@ -34,13 +40,16 @@ import { decideReadingKind, READING_KIND_META } from '../services/readingEngine'
 import type {
   BeliefConfidence,
   ChatMessage,
+  ImageAttachment,
   MetabolismState,
   ReadingKind,
   ReadingLog,
+  ReadingMediaFormat,
   RlhfRating,
   SelfBelief,
   SelfIdentity,
 } from '../types/aibo'
+import { createId } from '../utils/id'
 import { renderMarkdown } from '../utils/markdown'
 
 type CultivationTab = 'solo' | 'reading' | 'sparring' | 'self'
@@ -50,6 +59,59 @@ export interface ReadingRequestOptions {
   customQuery?: string
   customTitle?: string
   customExcerpt?: string
+  episodeLabel?: string
+  mediaFormat?: ReadingMediaFormat
+  mangaImages?: ImageAttachment[]
+}
+
+/**
+ * Downscales large manga page scans slightly (max width 1280px) so multi-page uploads
+ * stay fast on mobile and fit comfortably inside multimodal LLM requests.
+ */
+async function mangaFileToAttachment(file: File): Promise<ImageAttachment | null> {
+  if (!file.type.startsWith('image/')) return null
+  return new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : ''
+      if (!dataUrl) {
+        resolve(null)
+        return
+      }
+      const img = new Image()
+      img.onload = () => {
+        const maxWidth = 1280
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1
+        const w = Math.max(1, Math.round(img.width * scale))
+        const h = Math.max(1, Math.round(img.height * scale))
+        const canvas = document.createElement('canvas')
+        canvas.width = w
+        canvas.height = h
+        const ctx = canvas.getContext('2d')
+        if (!ctx) {
+          const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/)
+          resolve(
+            match
+              ? { id: createId('manga'), mimeType: match[1], base64: match[2], name: file.name }
+              : null
+          )
+          return
+        }
+        ctx.drawImage(img, 0, 0, w, h)
+        const jpegUrl = canvas.toDataURL('image/jpeg', 0.84)
+        const match = jpegUrl.match(/^data:(image\/jpeg);base64,(.+)$/)
+        resolve(
+          match
+            ? { id: createId('manga'), mimeType: match[1], base64: match[2], name: file.name }
+            : null
+        )
+      }
+      img.onerror = () => resolve(null)
+      img.src = dataUrl
+    }
+    reader.onerror = () => resolve(null)
+    reader.readAsDataURL(file)
+  })
 }
 
 interface CultivationPanelProps {
@@ -139,6 +201,17 @@ export function CultivationPanel({
   const [coReadTitle, setCoReadTitle] = useState('')
   const [coReadExcerpt, setCoReadExcerpt] = useState('')
 
+  // Anime / Manga Co-Watch Studio state
+  const [animeStudioOpen, setAnimeStudioOpen] = useState(false)
+  const [animeStudioMode, setAnimeStudioMode] = useState<'subtitle' | 'manga'>('subtitle')
+  const [animeSeriesTitle, setAnimeSeriesTitle] = useState('')
+  const [animeEpLabel, setAnimeEpLabel] = useState('')
+  const [subtitleDialogue, setSubtitleDialogue] = useState('')
+  const [subtitleMeta, setSubtitleMeta] = useState<string | null>(null)
+  const [mangaPages, setMangaPages] = useState<ImageAttachment[]>([])
+
+  const subtitleFileRef = useRef<HTMLInputElement>(null)
+  const mangaFileRef = useRef<HTMLInputElement>(null)
   const sparBottomRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -161,6 +234,90 @@ export function CultivationPanel({
         : readingLogs.filter((l) => l.kind === readingFilter)
     return [...list].reverse()
   }, [readingFilter, readingLogs])
+
+  const priorAnimeMatch = useMemo(() => {
+    const clean = animeSeriesTitle.replace(/[《》「」\s]/g, '').toLowerCase()
+    if (clean.length < 2) return null
+    return (
+      [...readingLogs]
+        .reverse()
+        .find(
+          (r) =>
+            r.kind === 'anime' &&
+            r.title.replace(/[《》「」\s]/g, '').toLowerCase() === clean
+        ) ?? null
+    )
+  }, [animeSeriesTitle, readingLogs])
+
+  const handleSubtitleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    try {
+      const text = await file.text()
+      const parsed = parseSubtitleFile(text, file.name)
+      if (!parsed.dialogue.trim()) {
+        setSubtitleMeta('無法從這個檔案解析出對話字幕，請確認是 .srt / .ass / .vtt 或純文字逐字稿。')
+        return
+      }
+      setSubtitleDialogue(parsed.dialogue)
+      if (parsed.guessedSeries && !animeSeriesTitle.trim()) {
+        setAnimeSeriesTitle(parsed.guessedSeries)
+      }
+      if (parsed.guessedEpisode && !animeEpLabel.trim()) {
+        setAnimeEpLabel(parsed.guessedEpisode)
+      }
+      setSubtitleMeta(`已解析「${file.name}」（共 ${parsed.lineCount} 句對白）`)
+    } catch {
+      setSubtitleMeta('讀取字幕檔失敗，請再試一次。')
+    }
+  }
+
+  const handleMangaFilesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files
+    if (!files) return
+    const nextPages: ImageAttachment[] = []
+    for (let i = 0; i < files.length; i++) {
+      if (mangaPages.length + nextPages.length >= 6) break
+      const att = await mangaFileToAttachment(files[i])
+      if (att) nextPages.push(att)
+    }
+    if (nextPages.length > 0) {
+      setMangaPages((prev) => [...prev, ...nextPages].slice(0, 6))
+    }
+    e.target.value = ''
+  }
+
+  const handleAnimeStudioSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (isReadingWeb) return
+    if (animeStudioMode === 'subtitle') {
+      if (!subtitleDialogue.trim()) return
+      onRunAutonomousReading({
+        preferredKind: 'anime',
+        customTitle: animeSeriesTitle.trim() || '動漫字幕追番',
+        episodeLabel: animeEpLabel.trim() || '本集字幕',
+        customExcerpt: subtitleDialogue.trim(),
+        mediaFormat: 'subtitle_ep',
+      })
+      setSubtitleDialogue('')
+      setSubtitleMeta(null)
+      setAnimeEpLabel('')
+      setAnimeStudioOpen(false)
+    } else {
+      if (mangaPages.length === 0) return
+      onRunAutonomousReading({
+        preferredKind: 'anime',
+        customTitle: animeSeriesTitle.trim() || '漫畫分鏡共讀',
+        episodeLabel: animeEpLabel.trim() || `${mangaPages.length} 頁漫畫`,
+        mediaFormat: 'manga_pages',
+        mangaImages: mangaPages,
+      })
+      setMangaPages([])
+      setAnimeEpLabel('')
+      setAnimeStudioOpen(false)
+    }
+  }
 
   const pickRandomTopic = () => {
     const unused = CURATED_THINKING_TOPICS.filter(
@@ -251,7 +408,7 @@ export function CultivationPanel({
                     讓 {companionName} 自己決定現在看什麼
                   </strong>
                   <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-                    她會依當下時段、能量、情緒與最近看過的內容，自主判斷要看「今日新聞」、找「深度書單」還是翻「小說」累積心得，並先過濾立場再寫下個人筆記。
+                    她會依時段、能量與好奇清單，自主挑選「今日新聞」「深度書單」「小說」或「動漫新番」，也能跟你一起匯入字幕逐集追番或看漫畫頁！
                   </p>
                 </div>
                 <button
@@ -267,7 +424,7 @@ export function CultivationPanel({
                   }
                 >
                   {isReadingWeb ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
-                  <span>{isReadingWeb ? '閱讀消化中…' : '讓她自己挑'}</span>
+                  <span>{isReadingWeb ? '消化心得中…' : '讓她自己挑'}</span>
                 </button>
               </div>
 
@@ -286,7 +443,7 @@ export function CultivationPanel({
                   style={{ flex: 1, minWidth: 160 }}
                   value={readingQuery}
                   onChange={(e) => setReadingQuery(e.target.value)}
-                  placeholder="想指定書名、小說名或關鍵字？（留空則完全由她自己逛）"
+                  placeholder="想指定書名、小說或動漫名？（留空則完全由她自己逛）"
                 />
               </div>
 
@@ -299,7 +456,7 @@ export function CultivationPanel({
                   onClick={() => onRunAutonomousReading({ preferredKind: 'news' })}
                 >
                   <Newspaper size={14} />
-                  <span>看今日新聞</span>
+                  <span>今日新聞</span>
                 </button>
                 <button
                   id="btn-reading-book"
@@ -329,19 +486,216 @@ export function CultivationPanel({
                   }
                 >
                   <Feather size={14} />
-                  <span>看小說累積心得</span>
+                  <span>看小說</span>
+                </button>
+                <button
+                  id="btn-reading-anime"
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={isReadingWeb}
+                  onClick={() =>
+                    onRunAutonomousReading({
+                      preferredKind: 'anime',
+                      customQuery: readingQuery.trim() || undefined,
+                    })
+                  }
+                >
+                  <Tv size={14} />
+                  <span>逛動漫新番</span>
                 </button>
               </div>
 
-              <button
-                type="button"
-                className="thought-toggle"
-                style={{ alignSelf: 'flex-start', marginBottom: 0 }}
-                onClick={() => setCoReadOpen((v) => !v)}
-              >
-                {coReadOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                <span>貼一段小說、書摘或文章跟她共讀</span>
-              </button>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  id="btn-toggle-anime-studio"
+                  type="button"
+                  className="thought-toggle"
+                  style={{ marginBottom: 0 }}
+                  onClick={() => {
+                    setAnimeStudioOpen((v) => !v)
+                    setCoReadOpen(false)
+                  }}
+                >
+                  {animeStudioOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                  <Film size={12} />
+                  <span>動漫字幕追番 / 漫畫頁共讀</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="thought-toggle"
+                  style={{ marginBottom: 0 }}
+                  onClick={() => {
+                    setCoReadOpen((v) => !v)
+                    setAnimeStudioOpen(false)
+                  }}
+                >
+                  {coReadOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                  <span>貼一段小說或文章共讀</span>
+                </button>
+              </div>
+
+              {animeStudioOpen && (
+                <form onSubmit={handleAnimeStudioSubmit} className="anime-studio-box">
+                  <div className="tabs-pill-group cols-3" style={{ gridTemplateColumns: '1fr 1fr' }}>
+                    <button
+                      type="button"
+                      className={`tab-btn ${animeStudioMode === 'subtitle' ? 'active' : ''}`}
+                      onClick={() => setAnimeStudioMode('subtitle')}
+                    >
+                      <Film size={13} />
+                      <span>匯入字幕逐集追番</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`tab-btn ${animeStudioMode === 'manga' ? 'active' : ''}`}
+                      onClick={() => setAnimeStudioMode('manga')}
+                    >
+                      <ImagePlus size={13} />
+                      <span>上傳漫畫頁共讀 (1-6頁)</span>
+                    </button>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <input
+                      id="input-anime-series"
+                      type="text"
+                      className="field-input"
+                      style={{ flex: 2, minWidth: 140 }}
+                      value={animeSeriesTitle}
+                      onChange={(e) => setAnimeSeriesTitle(e.target.value)}
+                      placeholder="作品名稱（例如：葬送的芙莉蓮）"
+                    />
+                    <input
+                      id="input-anime-ep"
+                      type="text"
+                      className="field-input"
+                      style={{ flex: 1, minWidth: 96 }}
+                      value={animeEpLabel}
+                      onChange={(e) => setAnimeEpLabel(e.target.value)}
+                      placeholder={animeStudioMode === 'subtitle' ? '第 1 集' : '第 1 話'}
+                    />
+                  </div>
+
+                  {priorAnimeMatch && (
+                    <div style={{ fontSize: 11.5, color: 'var(--accent)' }}>
+                      ✦ 已偵測到她先前追過「{priorAnimeMatch.title}」（{priorAnimeMatch.episodeLabel || '先前進度'}），這次會自動延續上一集的心得與預測！
+                    </div>
+                  )}
+
+                  {animeStudioMode === 'subtitle' ? (
+                    <>
+                      <input
+                        ref={subtitleFileRef}
+                        type="file"
+                        accept=".srt,.ass,.ssa,.vtt,.txt"
+                        style={{ display: 'none' }}
+                        onChange={handleSubtitleFileChange}
+                      />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          id="btn-upload-subtitle"
+                          type="button"
+                          className="btn btn-secondary"
+                          style={{ padding: '6px 10px', fontSize: 12 }}
+                          onClick={() => subtitleFileRef.current?.click()}
+                        >
+                          <Upload size={13} />
+                          <span>選擇 .srt / .ass / .vtt 字幕檔</span>
+                        </button>
+                        {subtitleMeta && (
+                          <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                            {subtitleMeta}
+                          </span>
+                        )}
+                      </div>
+                      <textarea
+                        rows={4}
+                        className="field-textarea"
+                        value={subtitleDialogue}
+                        onChange={(e) => setSubtitleDialogue(e.target.value)}
+                        placeholder="選擇字幕檔會自動清掉時間軸載入對白，你也可以直接貼上本集逐字稿或台詞片段…"
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <input
+                        ref={mangaFileRef}
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        style={{ display: 'none' }}
+                        onChange={handleMangaFilesChange}
+                      />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          id="btn-upload-manga"
+                          type="button"
+                          className="btn btn-secondary"
+                          style={{ padding: '6px 10px', fontSize: 12 }}
+                          disabled={mangaPages.length >= 6}
+                          onClick={() => mangaFileRef.current?.click()}
+                        >
+                          <ImagePlus size={13} />
+                          <span>選擇漫畫頁截圖（{mangaPages.length}/6）</span>
+                        </button>
+                        <span style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                          支援直接看分鏡、表情與對話框
+                        </span>
+                      </div>
+
+                      {mangaPages.length > 0 && (
+                        <div className="manga-thumb-grid">
+                          {mangaPages.map((pg, idx) => (
+                            <div key={pg.id} className="manga-thumb-item">
+                              <img
+                                src={`data:${pg.mimeType};base64,${pg.base64}`}
+                                alt={`漫畫第 ${idx + 1} 頁`}
+                              />
+                              <span className="manga-page-num">P{idx + 1}</span>
+                              <button
+                                type="button"
+                                className="pending-image-remove"
+                                aria-label={`移除第 ${idx + 1} 頁`}
+                                onClick={() =>
+                                  setMangaPages((prev) => prev.filter((item) => item.id !== pg.id))
+                                }
+                              >
+                                <X size={11} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() => setAnimeStudioOpen(false)}
+                    >
+                      取消
+                    </button>
+                    <button
+                      id="btn-submit-anime-studio"
+                      type="submit"
+                      className="btn btn-primary"
+                      disabled={
+                        isReadingWeb ||
+                        (animeStudioMode === 'subtitle'
+                          ? !subtitleDialogue.trim()
+                          : mangaPages.length === 0)
+                      }
+                    >
+                      {animeStudioMode === 'subtitle'
+                        ? `讓 ${companionName} 追完這集寫心得`
+                        : `讓 ${companionName} 看這 ${mangaPages.length} 頁漫畫`}
+                    </button>
+                  </div>
+                </form>
+              )}
 
               {coReadOpen && (
                 <form
@@ -410,7 +764,7 @@ export function CultivationPanel({
               }}
             >
               <div className="topic-chip-row">
-                {(['all', 'news', 'book', 'novel'] as const).map((f) => {
+                {(['all', 'news', 'book', 'novel', 'anime'] as const).map((f) => {
                   const count =
                     f === 'all'
                       ? readingLogs.length
@@ -442,7 +796,7 @@ export function CultivationPanel({
                 className="section-block"
                 style={{ textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}
               >
-                書架還是空的！按上面的「讓她自己挑」，看看 {companionName} 今天會自己選新聞、書單還是小說。
+                書架還是空的！按上面的「讓她自己挑」，或點「逛動漫新番／匯入字幕／上傳漫畫頁」跟 {companionName} 一起追作品。
               </div>
             ) : (
               filteredReadings.map((log) => (
@@ -452,6 +806,7 @@ export function CultivationPanel({
                       <span className={`reading-kind-pill kind-${log.kind}`}>
                         {READING_KIND_META[log.kind].label}
                       </span>
+                      {log.episodeLabel && <span className="chip-tag">{log.episodeLabel}</span>}
                       {!log.passedImmune && (
                         <span className="reading-kind-pill kind-novel">待查證</span>
                       )}
@@ -494,6 +849,13 @@ export function CultivationPanel({
                     />
                     <span>{log.reflection}</span>
                   </div>
+
+                  {log.nextPrediction && (
+                    <div className="reading-prediction">
+                      <strong>下集預測：</strong>
+                      {log.nextPrediction}
+                    </div>
+                  )}
 
                   <div className="reading-immune-row">
                     {log.passedImmune ? (
