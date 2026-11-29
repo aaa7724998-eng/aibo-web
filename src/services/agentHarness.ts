@@ -1,6 +1,8 @@
+import { ACQUAINTANCE_STAGE_META } from '../config/defaultGenome'
 import { EXPRESSIONS, VALID_EXPRESSION_IDS } from '../config/expressions'
 import type {
   AgentActivity,
+  BeliefConfidence,
   DnaGenome,
   ExpressionId,
   HippocampusGraph,
@@ -8,6 +10,8 @@ import type {
   MetabolismState,
   NeuronCategory,
   ResearchNote,
+  SelfBelief,
+  SelfIdentity,
 } from '../types/aibo'
 import { createId } from '../utils/id'
 import { queryMemories, type EntityRelationInput } from './hippocampus'
@@ -18,6 +22,7 @@ export interface AgentToolSpec {
   name:
     | 'set_expression'
     | 'save_memory_node'
+    | 'record_self_belief'
     | 'search_memory'
     | 'search_wikipedia'
     | 'write_research_note'
@@ -38,6 +43,8 @@ export interface AgentToolSpec {
 
 export interface AgentContext {
   genome: DnaGenome
+  identity: SelfIdentity
+  beliefs: SelfBelief[]
   metabolism: MetabolismState
   graph: HippocampusGraph
   workingThoughts: string
@@ -46,6 +53,7 @@ export interface AgentContext {
   autoMemory: boolean
   onSetExpression: (expr: ExpressionId) => void
   onSaveEntityLink: (link: EntityRelationInput, summary: string) => void
+  onRecordBelief: (belief: SelfBelief) => void
   onWriteNote: (topic: string, summary: string, sourceUrl?: string) => void
   onActivity: (activity: AgentActivity) => void
   onMindLog: (kind: 'thought' | 'tool' | 'memory', tag: string, content: string) => void
@@ -54,18 +62,43 @@ export interface AgentContext {
 export function buildAiboSystemPrompt(ctx?: AgentContext): string {
   if (!ctx) return ''
 
-  const { genome, metabolism, graph, workingThoughts, notes, latestUserText } = ctx
+  const { genome, identity, beliefs, metabolism, graph, workingThoughts, notes, latestUserText } =
+    ctx
   const timeInfo = getTimeContext()
+  const stageMeta = ACQUAINTANCE_STAGE_META[identity.acquaintanceStage]
 
-  // 1. Core memories (ultra-compact)
   const coreNodes = graph.nodes.filter((n) => n.type !== 'origin' && n.tier === 'core')
-  const archivalCount = graph.nodes.filter((n) => n.type !== 'origin' && n.tier === 'archival').length
+  const archivalCount = graph.nodes.filter(
+    (n) => n.type !== 'origin' && n.tier === 'archival'
+  ).length
 
-  // 2. Biological Graph RAG (spreading activation for current utterance)
   const rag = queryMemories(graph, latestUserText, 6)
+
+  const beliefSection =
+    beliefs.length > 0
+      ? beliefs
+          .slice(-5)
+          .map((b) => `- 「${b.topic}」→ ${b.stance}`)
+          .join('\n')
+      : '（還在持續透過思辨累積自己的觀點）'
 
   const sections: string[] = [
     genome.systemPrompt,
+    `## 對等交友與反討好原則（CRITICAL）
+- 當前關係階段：**${stageMeta.label}**（已互相交流 ${identity.mutualTurns} 輪）。${stageMeta.guidance}
+- 稱呼對方為 **${genome.ownerName}**，絕不使用「主人」「為您效勞」「您說得完全正確」等僕從或客服口吻。
+- **獨立思考與誠實原則**：你是一個擁有自己觀點的獨立個體。如果你同意對方，具體說出為什麼有共鳴；如果你有不同看法或保留，溫和但誠實地表達自己的立場與理由，不要為了討好而違心附和。
+- **雙向互相認識**：不只是被動回答問題，適時自然地分享一點你最近思考過的事，或反問一個你真心好奇的問題。`,
+    `## 關於我自己的獨立輪廓（Self-Model）
+- 我的特質：${identity.traits.join('、')}
+- 我目前著迷探索的事：${identity.curiosities.join('、')}
+- 我的互動界線：${identity.boundaries.join('；')}
+- 我自己思考並形成過的觀點：
+${beliefSection}${
+      identity.lastSoloReflection?.newQuestion
+        ? `\n- 我上次獨處沉澱後想找機會問對方的事：${identity.lastSoloReflection.newQuestion}`
+        : ''
+    }`,
     `## 思考與回覆指引
 - 內心共鳴原則：${genome.thoughtPrompt}
 - 偏好的回覆篇幅：${genome.wordCountPreference}（視情境彈性調整，自然為主）
@@ -77,7 +110,7 @@ export function buildAiboSystemPrompt(ctx?: AgentContext): string {
   ]
 
   if (workingThoughts.trim()) {
-    sections.push(`## 最近的內心獨白\n${workingThoughts.trim().slice(0, 420)}`)
+    sections.push(`## 最近的內心獨白\n${workingThoughts.trim().slice(0, 380)}`)
   }
 
   const memoryLines: string[] = []
@@ -95,7 +128,7 @@ export function buildAiboSystemPrompt(ctx?: AgentContext): string {
     memoryLines.push(`（另有 ${archivalCount} 個封存記憶節點，需要回憶細節時可呼叫 search_memory）`)
   }
   if (memoryLines.length > 0) {
-    sections.push(`## 海馬體記憶圖譜\n${memoryLines.join('\n')}`)
+    sections.push(`## 海馬體記憶圖譜（關於朋友與共同脈絡）\n${memoryLines.join('\n')}`)
   }
 
   if (notes.length > 0) {
@@ -107,9 +140,10 @@ export function buildAiboSystemPrompt(ctx?: AgentContext): string {
   }
 
   sections.push(`## 可用原生工具說明
-- 需要表達情緒或動作時，可呼叫 \`set_expression\` 切換 Live2D 表情（${EXPRESSIONS.map((e) => `${e.id}=${e.label}`).join('、')}）。
-- 當主人分享值得記住的喜好、習慣、名字、專案或重要感受時，呼叫 \`save_memory_node\` 將其轉為原子化節點存入海馬體。
-- 當主人問起不熟悉的知識時，呼叫 \`search_wikipedia\` 查詢百科摘要，必要時再用 \`write_research_note\` 記下筆記。`)
+- 表達情緒神情時可呼叫 \`set_expression\`（${EXPRESSIONS.map((e) => `${e.id}=${e.label}`).join('、')}）。
+- 認識到對方值得記住的喜好、故事或特質時，呼叫 \`save_memory_node\`。
+- 若在討論中你「自己」對某個議題長出了新的真實觀點，可呼叫 \`record_self_belief\` 記錄進自我信念庫。
+- 需要查資料時可呼叫 \`search_wikipedia\` 與 \`write_research_note\`。`)
 
   return sections.join('\n\n')
 }
@@ -152,14 +186,8 @@ export function getAiboToolSpecs(ctx?: AgentContext): AgentToolSpec[] {
       parameters: {
         type: 'object',
         properties: {
-          topic: {
-            type: 'string',
-            description: '筆記標題',
-          },
-          summary: {
-            type: 'string',
-            description: '感性且清楚的知識整理摘要',
-          },
+          topic: { type: 'string', description: '筆記標題' },
+          summary: { type: 'string', description: '感性且清楚的知識整理摘要' },
         },
         required: ['topic', 'summary'],
       },
@@ -167,47 +195,68 @@ export function getAiboToolSpecs(ctx?: AgentContext): AgentToolSpec[] {
   ]
 
   if (ctx.autoMemory) {
-    tools.push({
-      name: 'save_memory_node',
-      description:
-        '將重要個人偏好、記憶或知識寫入海馬體神經圖譜（概念保持簡短原子化，如 1-6 字）。',
-      parameters: {
-        type: 'object',
-        properties: {
-          source: {
-            type: 'string',
-            description: '起點概念（例如 user、aibo 或某個主題詞）',
+    tools.push(
+      {
+        name: 'save_memory_node',
+        description:
+          '將關於朋友或雙方互動的重要記憶寫入海馬體神經圖譜（概念保持簡短原子化，如 1-6 字）。',
+        parameters: {
+          type: 'object',
+          properties: {
+            source: {
+              type: 'string',
+              description: '起點概念（例如 user、aibo 或某個主題詞）',
+            },
+            target: {
+              type: 'string',
+              description: '要記住的簡短概念詞（1-8 字）',
+            },
+            relation: {
+              type: 'string',
+              description: '簡短關係動詞（1-4 字，例如 喜歡、正在做、在意）',
+            },
+            category: {
+              type: 'string',
+              description: '神經元叢集分類',
+              enum: ['身分核心', '情感連結', '外部知識', '日常生活', '自我演化', '深度思維'],
+            },
+            tier: {
+              type: 'string',
+              description: 'core=核心常駐記憶，archival=封存按需檢索',
+              enum: ['core', 'archival'],
+            },
+            compact: {
+              type: 'string',
+              description: '精簡英文 key=value',
+            },
+            summary: {
+              type: 'string',
+              description: '一句話說明這次記住了什麼',
+            },
           },
-          target: {
-            type: 'string',
-            description: '要記住的簡短概念詞（1-8 字，例如 深夜輕音樂、京都旅行）',
-          },
-          relation: {
-            type: 'string',
-            description: '簡短關係動詞（1-4 字，例如 喜歡、正在做、追求）',
-          },
-          category: {
-            type: 'string',
-            description: '神經元叢集分類',
-            enum: ['身分核心', '情感連結', '外部知識', '日常生活', '自我演化', '深度思維'],
-          },
-          tier: {
-            type: 'string',
-            description: 'core=核心常駐記憶（名字/核心風格），archival=封存按需檢索',
-            enum: ['core', 'archival'],
-          },
-          compact: {
-            type: 'string',
-            description: '給模型讀的精簡英文 key=value（例如 style=warm,concise）',
-          },
-          summary: {
-            type: 'string',
-            description: '一句話說明這次記住了什麼',
-          },
+          required: ['source', 'target', 'relation', 'category', 'tier'],
         },
-        required: ['source', 'target', 'relation', 'category', 'tier'],
       },
-    })
+      {
+        name: 'record_self_belief',
+        description:
+          '當 Aibo 自己在對話中對某個議題長出新的獨立觀點或修正想法時，記錄進自己的自我信念庫。',
+        parameters: {
+          type: 'object',
+          properties: {
+            topic: { type: 'string', description: '觀點主題（簡短一句）' },
+            question: { type: 'string', description: '引發思考的核心疑問' },
+            stance: { type: 'string', description: 'Aibo 目前的立場與理由' },
+            confidence: {
+              type: 'string',
+              description: '信念確信度',
+              enum: ['tentative', 'moderate', 'firm'],
+            },
+          },
+          required: ['topic', 'stance'],
+        },
+      }
+    )
   }
 
   if (ctx.graph.nodes.some((n) => n.type !== 'origin' && n.tier === 'archival')) {
@@ -217,10 +266,7 @@ export function getAiboToolSpecs(ctx?: AgentContext): AgentToolSpec[] {
       parameters: {
         type: 'object',
         properties: {
-          query: {
-            type: 'string',
-            description: '搜尋關鍵字',
-          },
+          query: { type: 'string', description: '搜尋關鍵字' },
         },
         required: ['query'],
       },
@@ -245,7 +291,7 @@ export async function executeAiboTool(
     ctx.onActivity({
       id: createId('act'),
       type: 'expression_changed',
-      label: `神情切換：${meta?.label ?? expr}`,
+      label: `神情：${meta?.label ?? expr}`,
       detail: expr,
     })
     ctx.onMindLog('tool', 'EXPRESSION', `切換 Live2D 表情為「${meta?.label ?? expr}」(${expr})`)
@@ -265,19 +311,48 @@ export async function executeAiboTool(
         ? args.summary.trim()
         : `${source} ${relation} ${target}`
 
-    if (!target) {
-      return { ok: false, error: '目標概念不可為空' }
-    }
+    if (!target) return { ok: false, error: '目標概念不可為空' }
 
     ctx.onSaveEntityLink({ source, target, relation, category, tier, compact }, summary)
     ctx.onActivity({
       id: createId('act'),
       type: 'memory_saved',
-      label: `寫入海馬體：${target}`,
+      label: `記住：${target}`,
       detail: `${source} —(${relation})→ ${target}`,
     })
     ctx.onMindLog('memory', 'HIPPOCAMPUS', `新增突觸：「${source}」—(${relation})→「${target}」[${category}/${tier}]`)
     return { ok: true, saved: `${source} -> ${target}`, tier }
+  }
+
+  if (toolName === 'record_self_belief') {
+    const topic = typeof args.topic === 'string' ? args.topic.trim() : ''
+    const stance = typeof args.stance === 'string' ? args.stance.trim() : ''
+    if (!topic || !stance) return { ok: false, error: '主題與立場不可為空' }
+    const rawConf = typeof args.confidence === 'string' ? args.confidence : 'moderate'
+    const confidence: BeliefConfidence =
+      rawConf === 'tentative' || rawConf === 'firm' ? rawConf : 'moderate'
+    const now = Date.now()
+    const belief: SelfBelief = {
+      id: createId('belief'),
+      topic,
+      question:
+        typeof args.question === 'string' && args.question.trim() ? args.question.trim() : topic,
+      counterpoint: '在與朋友交流中體會到的不同角度。',
+      stance,
+      confidence,
+      origin: 'reflection',
+      createdAt: now,
+      updatedAt: now,
+    }
+    ctx.onRecordBelief(belief)
+    ctx.onActivity({
+      id: createId('act'),
+      type: 'belief_formed',
+      label: `形成自我觀點：${topic.slice(0, 14)}`,
+      detail: stance,
+    })
+    ctx.onMindLog('thought', 'SELF_BELIEF', `記錄新自我觀點「${topic}」：${stance}`)
+    return { ok: true, topic }
   }
 
   if (toolName === 'search_memory') {
@@ -286,7 +361,7 @@ export async function executeAiboTool(
     ctx.onActivity({
       id: createId('act'),
       type: 'memory_searched',
-      label: `喚醒海馬體：「${query || '核心'}」（${result.nodes.length} 個節點）`,
+      label: `回憶：「${query || '核心'}」（${result.nodes.length} 個節點）`,
     })
     ctx.onMindLog('memory', 'RAG', `擴散激活檢索「${query}」，命中 ${result.nodes.length} 個神經元`)
     return {
@@ -303,21 +378,15 @@ export async function executeAiboTool(
     ctx.onActivity({
       id: createId('act'),
       type: 'web_searched',
-      label: `維基探索：「${query}」（${items.length} 筆）`,
+      label: `維基查閱：「${query}」（${items.length} 筆）`,
     })
-    return {
-      ok: true,
-      count: items.length,
-      results: items,
-    }
+    return { ok: true, count: items.length, results: items }
   }
 
   if (toolName === 'write_research_note') {
     const topic = typeof args.topic === 'string' ? args.topic.trim() : ''
     const summary = typeof args.summary === 'string' ? args.summary.trim() : ''
-    if (!topic || !summary) {
-      return { ok: false, error: '標題與內容不可為空' }
-    }
+    if (!topic || !summary) return { ok: false, error: '標題與內容不可為空' }
     ctx.onWriteNote(topic, summary)
     ctx.onActivity({
       id: createId('act'),

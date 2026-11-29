@@ -1039,6 +1039,187 @@
   display: none;
 }
 
+/* Right Workspace Wrapper + Dual Mode Bar */
+.right-workspace {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background-color: var(--bg-canvas);
+}
+
+.right-workspace > .chat-panel,
+.right-workspace > .cultivation-panel {
+  flex: 1;
+  min-height: 0;
+}
+
+.mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border-hairline);
+  background-color: var(--bg-surface);
+  flex-shrink: 0;
+}
+
+.mode-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 12px;
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border-hairline);
+  min-width: 0;
+}
+
+.mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.mode-pill.active {
+  background-color: var(--bg-elevated);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-xs);
+}
+
+.mode-badge {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.mode-pill.active .mode-badge {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.reflect-btn {
+  padding: 6px 10px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+/* Cultivation Panel */
+.cultivation-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.cultivation-subbar {
+  padding: 10px 24px 0;
+  max-width: 768px;
+  width: 100%;
+  margin: 0 auto;
+  flex-shrink: 0;
+}
+
+.topic-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.belief-card {
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: riseIn 200ms ease;
+}
+
+.belief-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.belief-line {
+  display: flex;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.belief-label {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+  height: fit-content;
+  margin-top: 2px;
+}
+
+.belief-stance {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background-color: var(--bg-canvas);
+  border-left: 3px solid var(--accent);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-primary);
+}
+
+.identity-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.identity-pill button {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.identity-pill button:hover {
+  color: var(--danger);
+}
+
+.reflection-strip {
+  padding: 11px 14px;
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-left: 3px solid var(--accent);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 960px) {
   .studio-workspace {
@@ -1169,5 +1350,29 @@
 
   .msg-bubble-aibo {
     padding: 12px 13px;
+  }
+
+  .mode-bar {
+    padding: 6px 10px;
+    gap: 6px;
+  }
+
+  .mode-pill {
+    padding: 4px 8px;
+    font-size: 11.5px;
+    gap: 4px;
+  }
+
+  .mode-badge {
+    display: none;
+  }
+
+  .reflect-btn {
+    padding: 5px 8px;
+    font-size: 11.5px;
+  }
+
+  .cultivation-subbar {
+    padding: 8px 12px 0;
   }
 }

@@ -33,6 +33,10 @@ import { renderMarkdown } from '../utils/markdown'
 interface ChatPanelProps {
   companionName: string
   ownerName: string
+  stageLabel: string
+  beliefCount: number
+  lastReflectionSummary?: string
+  lastReflectionQuestion?: string
   messages: ChatMessage[]
   isStreaming: boolean
   settings: AppSettings
@@ -44,6 +48,7 @@ interface ChatPanelProps {
   onRateMessage: (messageId: string, rating: RlhfRating) => void
   onOpenSettings: () => void
   onOpenMind: () => void
+  onSwitchToCultivation: () => void
 }
 
 function AssistantProse({ content, isStreaming }: { content: string; isStreaming: boolean }) {
@@ -101,6 +106,10 @@ async function fileToImageAttachment(file: File): Promise<ImageAttachment | null
 export function ChatPanel({
   companionName,
   ownerName,
+  stageLabel,
+  beliefCount,
+  lastReflectionSummary,
+  lastReflectionQuestion,
   messages,
   isStreaming,
   settings,
@@ -112,6 +121,7 @@ export function ChatPanel({
   onRateMessage,
   onOpenSettings,
   onOpenMind,
+  onSwitchToCultivation,
 }: ChatPanelProps) {
   const [input, setInput] = useState('')
   const [pendingImages, setPendingImages] = useState<ImageAttachment[]>([])
@@ -194,28 +204,69 @@ export function ChatPanel({
   }
 
   return (
-    <section className="chat-panel" aria-label="與 Aibo 的對話空間">
+    <section className="chat-panel" aria-label="與 Aibo 的對等交友空間">
       <div className="chat-scroll thin-scroll">
         <div className="chat-container">
+          {lastReflectionSummary && messages.length > 0 && (
+            <div className="reflection-strip">
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--accent)' }}>
+                {companionName} 上次獨處沉澱的想法
+              </div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                {lastReflectionSummary}
+              </div>
+              {lastReflectionQuestion && (
+                <button
+                  type="button"
+                  className="footer-link-btn"
+                  style={{ marginTop: 2, color: 'var(--accent)' }}
+                  onClick={() => onSend(`關於你上次想問我的問題：「${lastReflectionQuestion}」，我的想法是…`, [])}
+                >
+                  接續她想問的問題：「{lastReflectionQuestion}」
+                </button>
+              )}
+            </div>
+          )}
+
           {messages.length === 0 ? (
             <div className="welcome-state">
               <div>
                 <h2 className="welcome-heading">
-                  早安，{ownerName}。今天想和 {companionName} 聊點什麼？
+                  嗨 {ownerName}，從「互相認識」開始吧。
                 </h2>
                 <p className="welcome-desc">
-                  純前端乾淨架構重製：原生工具呼叫、海馬體神經記憶圖譜、生理情緒代謝、圖片視覺理解，以及不改寫原始碼的安全資料驅動演化。
+                  目前關係為「{stageLabel}」，{companionName} 已累積 {beliefCount} 個獨立思辨觀點。你可以先切到上方的「養成模式」鍛鍊她的獨立思考，或直接以平等朋友的身分跟她聊聊。
                 </p>
+              </div>
+
+              <div className="welcome-banner">
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                  <Sparkles size={17} style={{ color: 'var(--accent)', marginTop: 2 }} />
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>先養成獨立思考，再交朋友</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                      在「養成模式」裡讓她自主思辨、刻意反駁對練，長出不盲從的觀點與個人界線。
+                    </div>
+                  </div>
+                </div>
+                <button
+                  id="btn-welcome-cultivation"
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={onSwitchToCultivation}
+                >
+                  前往養成模式
+                </button>
               </div>
 
               {isDemo && (
                 <div className="welcome-banner">
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                    <KeyRound size={17} style={{ color: 'var(--accent)', marginTop: 2 }} />
+                    <KeyRound size={17} style={{ color: 'var(--warm)', marginTop: 2 }} />
                     <div>
                       <div style={{ fontSize: 13, fontWeight: 600 }}>目前為免設定體驗模式</div>
                       <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                        可以直接體驗表情切換、海馬體圖譜與維基探索；填入自己的 Gemini / OpenAI / Claude API Key 即可切換為真實串流。
+                        填入 Gemini / OpenAI / Claude API Key 後，自主思辨、對練與交友都會走真實模型推理。
                       </div>
                     </div>
                   </div>

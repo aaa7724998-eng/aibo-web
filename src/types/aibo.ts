@@ -2,6 +2,16 @@ export type ProviderId = 'gemini' | 'openai' | 'claude'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 
+export type AppMode = 'friendship' | 'cultivation'
+
+export type AcquaintanceStage =
+  | 'stranger'
+  | 'getting_to_know'
+  | 'familiar'
+  | 'close_friend'
+
+export type BeliefConfidence = 'tentative' | 'moderate' | 'firm'
+
 export type NeuronCategory =
   | '身分核心'
   | '情感連結'
@@ -39,13 +49,14 @@ export interface AgentActivity {
     | 'memory_searched'
     | 'note_written'
     | 'web_searched'
+    | 'belief_formed'
     | 'evolution_done'
   label: string
   detail?: string
 }
 
 export interface RlhfRating {
-  status: 'pending' | 'good' | 'needs_fix'
+  status: 'pending' | 'good' | 'needs_fix' | 'independent' | 'sycophantic'
   note?: string
   updatedAt: number
 }
@@ -65,6 +76,36 @@ export interface ChatMessage {
   isProactive?: boolean
   activities?: AgentActivity[]
   rating?: RlhfRating
+}
+
+export interface SelfBelief {
+  id: string
+  topic: string
+  question: string
+  counterpoint: string
+  stance: string
+  confidence: BeliefConfidence
+  origin: 'solo' | 'sparring' | 'reflection'
+  createdAt: number
+  updatedAt: number
+}
+
+export interface SoloReflectionRecord {
+  summary: string
+  sycophancyCheck: string
+  wasSycophantic: boolean
+  newQuestion?: string
+  timestamp: number
+}
+
+export interface SelfIdentity {
+  traits: string[]
+  curiosities: string[]
+  boundaries: string[]
+  antiSycophancyScore: number // 0..100
+  acquaintanceStage: AcquaintanceStage
+  mutualTurns: number
+  lastSoloReflection?: SoloReflectionRecord
 }
 
 export interface MemoryNode {
@@ -121,6 +162,7 @@ export interface MetabolismState {
 
 export interface DnaGenome {
   version: number
+  /** Friend's name (kept as ownerName key for storage backward compatibility) */
   ownerName: string
   companionName: string
   systemPrompt: string
@@ -214,4 +256,7 @@ export interface AiboStateSnapshot {
   workingThoughts: string
   notes: ResearchNote[]
   messages: ChatMessage[]
+  identity?: SelfIdentity
+  beliefs?: SelfBelief[]
+  sparringMessages?: ChatMessage[]
 }

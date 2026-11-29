@@ -124,3 +124,40 @@ describe('Metabolism, Thought Parsing & RLHF Export', () => {
     expect(dataset[0].output).toContain('[THOUGHT]')
   })
 })
+
+describe('Independent Thinking Cultivation & Acquaintance Stages', () => {
+  it('progresses acquaintance stages organically by mutual turns', async () => {
+    const { deriveAcquaintanceStage, DEFAULT_GENOME: genome, createInitialIdentity } = await import(
+      '../config/defaultGenome'
+    )
+    const { DEFAULT_SETTINGS } = await import('../config/providers')
+    const { runSoloCultivation, runSoloReflection } = await import('./cultivationEngine')
+
+    expect(deriveAcquaintanceStage(0)).toBe('stranger')
+    expect(deriveAcquaintanceStage(5)).toBe('getting_to_know')
+    expect(deriveAcquaintanceStage(15)).toBe('familiar')
+    expect(deriveAcquaintanceStage(30)).toBe('close_friend')
+
+    const solo = await runSoloCultivation({
+      settings: DEFAULT_SETTINGS,
+      genome,
+      identity: createInitialIdentity(),
+      existingBeliefs: [],
+      topic: '獨立思考與友誼的關係',
+    })
+    expect(solo.ok).toBe(true)
+    expect(solo.belief?.stance.length).toBeGreaterThan(10)
+
+    const reflect = await runSoloReflection({
+      settings: DEFAULT_SETTINGS,
+      genome,
+      identity: createInitialIdentity(),
+      recentMessages: [
+        { id: '1', role: 'user', content: '你覺得朋友要完全意見一致嗎？', createdAt: 1 },
+        { id: '2', role: 'assistant', content: '我覺得能誠實表達不同看法更重要。', createdAt: 2 },
+      ],
+    })
+    expect(reflect.ok).toBe(true)
+    expect(reflect.record?.sycophancyCheck).toBeTruthy()
+  })
+})

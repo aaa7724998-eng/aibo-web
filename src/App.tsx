@@ -1,12 +1,23 @@
+import { Coffee, Compass, Loader2, Users } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChatPanel } from './components/ChatPanel'
+import { CultivationPanel } from './components/CultivationPanel'
 import { EvolutionModal } from './components/EvolutionModal'
 import { Live2DStage } from './components/Live2DStage'
 import { MindDrawer } from './components/MindDrawer'
 import { SettingsModal } from './components/SettingsModal'
 import { TopBar } from './components/TopBar'
+import {
+  ACQUAINTANCE_STAGE_META,
+  deriveAcquaintanceStage,
+} from './config/defaultGenome'
 import { DEFAULT_SETTINGS, getActiveModelId } from './config/providers'
 import { splitThoughtAndSpeech, streamChatResponse } from './services/aiClient'
+import {
+  buildSparringSystemPrompt,
+  runSoloCultivation,
+  runSoloReflection,
+} from './services/cultivationEngine'
 import { generateProactiveWhisper, runBackgroundReflection } from './services/evolutionEngine'
 import {
   decayMemory,
@@ -39,6 +50,7 @@ import {
 import type {
   AgentActivity,
   AiboStateSnapshot,
+  AppMode,
   AppSettings,
   ChatMessage,
   DailyUsageStore,
@@ -49,6 +61,7 @@ import type {
   MindLogEntry,
   NeuronCategory,
   RlhfRating,
+  SelfBelief,
   ThemeMode,
 } from './types/aibo'
 import { createId } from './utils/id'
@@ -59,15 +72,22 @@ export default function App() {
   const [hydrated, setHydrated] = useState(false)
   const [dailyUsage, setDailyUsage] = useState<DailyUsageStore>(() => loadDailyUsage())
 
+  const [mode, setMode] = useState<AppMode>('friendship')
   const [activeExpression, setActiveExpression] = useState<ExpressionId>('default')
   const [caption, setCaption] = useState('')
   const [isStreaming, setIsStreaming] = useState(false)
+  const [isSparringStreaming, setIsSparringStreaming] = useState(false)
+  const [isThinkingSolo, setIsThinkingSolo] = useState(false)
+  const [soloError, setSoloError] = useState<string | null>(null)
+  const [isReflectingSolo, setIsReflectingSolo] = useState(false)
+
   const [mindLogs, setMindLogs] = useState<MindLogEntry[]>(() => [
     {
       id: 'init-log',
       kind: 'thought',
       tag: 'SYSTEM',
-      content: 'Aibo Web 純前端大腦初始化完成：資料驅動演化護盾與海馬體擴散激活檢索已就緒。',
+      content:
+        'Aibo Web 初始化完成：支援「養成模式（獨立思辨＋對練）」、「交友模式（對等互相認識）」與「獨處沉澱」生命閉環。',
       timestamp: Date.now(),
     },
   ])
@@ -77,6 +97,7 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   const abortRef = useRef<AbortController | null>(null)
+  const sparAbortRef = useRef<AbortController | null>(null)
   const brainRef = useRef(brain)
   const lastInteractionRef = useRef(0)
 
@@ -88,7 +109,6 @@ export default function App() {
     brainRef.current = brain
   }, [brain])
 
-  // Hydrate full brain state from IndexedDB on startup & recover idle energy
   useEffect(() => {
     let mounted = true
     void loadBrainState().then((loaded) => {
@@ -97,14 +117,13 @@ export default function App() {
       setBrain({ ...loaded, metabolism: recovered })
       setHydrated(true)
       const timeSlot = getTimeContext().slot
-      setCaption(`${timeSlot}好，${loaded.genome.ownerName}。我在書房裡等你喔。`)
+      setCaption(`${timeSlot}好，${loaded.genome.ownerName}。想先練獨立思辨，還是直接聊聊？`)
     })
     return () => {
       mounted = false
     }
   }, [])
 
-  // Persist settings & brain state
   useEffect(() => {
     saveSettings(settings)
   }, [settings])
@@ -114,12 +133,10 @@ export default function App() {
     void saveBrainState(brain)
   }, [brain, hydrated])
 
-  // Subscribe to usage tracker events
   useEffect(() => {
     return subscribeDailyUsage(() => setDailyUsage(loadDailyUsage()))
   }, [])
 
-  // Apply light/dark theme to <html data-theme="...">
   useEffect(() => {
     const root = document.documentElement
     const media = window.matchMedia('(prefers-color-scheme: dark)')
@@ -143,12 +160,17 @@ export default function App() {
     []
   )
 
-  // Autonomous idle pulse (proactive gentle whisper when page stays open)
   useEffect(() => {
     if (!hydrated || !settings.autonomousPulse) return
     const interval = window.setInterval(() => {
       const idleMs = Date.now() - lastInteractionRef.current
-      if (idleMs < brainRef.current.genome.autonomousPulseIntervalMs || isStreaming) return
+      if (
+        idleMs < brainRef.current.genome.autonomousPulseIntervalMs ||
+        isStreaming ||
+        isSparringStreaming
+      ) {
+        return
+      }
       if (Math.random() > brainRef.current.genome.proactiveActionChance) return
 
       lastInteractionRef.current = Date.now()
@@ -161,7 +183,7 @@ export default function App() {
         if (!whisper) return
         setCaption(whisper)
         setActiveExpression('3clever')
-        pushMindLog('thought', 'PULSE', `閒置自主脈動觸發：${whisper}`)
+        pushMindLog('thought', 'PULSE', `閒置自主脈動：${whisper}`)
         setBrain((prev) => ({
           ...prev,
           metabolism: recoverMetabolism(prev.metabolism),
@@ -179,12 +201,18 @@ export default function App() {
       })
     }, 60_000)
     return () => window.clearInterval(interval)
-  }, [hydrated, isStreaming, pushMindLog, settings])
+  }, [hydrated, isSparringStreaming, isStreaming, pushMindLog, settings])
 
   const stopGeneration = useCallback(() => {
     abortRef.current?.abort()
     abortRef.current = null
     setIsStreaming(false)
+  }, [])
+
+  const stopSparring = useCallback(() => {
+    sparAbortRef.current?.abort()
+    sparAbortRef.current = null
+    setIsSparringStreaming(false)
   }, [])
 
   const runAssistantTurn = useCallback(
@@ -217,6 +245,8 @@ export default function App() {
           signal: controller.signal,
           agent: {
             genome: brainRef.current.genome,
+            identity: brainRef.current.identity,
+            beliefs: brainRef.current.beliefs,
             metabolism: brainRef.current.metabolism,
             graph: brainRef.current.graph,
             workingThoughts: brainRef.current.workingThoughts,
@@ -228,6 +258,16 @@ export default function App() {
               setBrain((prev) => ({
                 ...prev,
                 graph: upsertEntityLinks(prev.graph, [link], summary),
+              }))
+            },
+            onRecordBelief: (belief: SelfBelief) => {
+              setBrain((prev) => ({
+                ...prev,
+                beliefs: [...prev.beliefs, belief],
+                identity: {
+                  ...prev.identity,
+                  antiSycophancyScore: Math.min(100, prev.identity.antiSycophancyScore + 3),
+                },
               }))
             },
             onWriteNote: (topic, summary, sourceUrl) => {
@@ -258,9 +298,7 @@ export default function App() {
 
         const { thought, speech } = splitThoughtAndSpeech(rawAccumulated)
         const finalSpeech = speech || '（思考完成，但沒有產出文字回覆）'
-        if (thought) {
-          pushMindLog('thought', 'THINK', thought)
-        }
+        if (thought) pushMindLog('thought', 'THINK', thought)
 
         const nextMetabolism = updateMetabolismAfterTurn(
           brainRef.current.metabolism,
@@ -268,23 +306,30 @@ export default function App() {
           finalSpeech
         )
 
-        setBrain((prev) => ({
-          ...prev,
-          metabolism: nextMetabolism,
-          messages: prev.messages.map((m) =>
-            m.id === assistantMsgId
-              ? {
-                  ...m,
-                  content: finalSpeech,
-                  thought: thought || undefined,
-                  isDemo: result.isDemo,
-                  activities: activities.length > 0 ? [...activities] : undefined,
-                }
-              : m
-          ),
-        }))
+        setBrain((prev) => {
+          const nextTurns = prev.identity.mutualTurns + 1
+          return {
+            ...prev,
+            metabolism: nextMetabolism,
+            identity: {
+              ...prev.identity,
+              mutualTurns: nextTurns,
+              acquaintanceStage: deriveAcquaintanceStage(nextTurns),
+            },
+            messages: prev.messages.map((m) =>
+              m.id === assistantMsgId
+                ? {
+                    ...m,
+                    content: finalSpeech,
+                    thought: thought || undefined,
+                    isDemo: result.isDemo,
+                    activities: activities.length > 0 ? [...activities] : undefined,
+                  }
+                : m
+            ),
+          }
+        })
 
-        // Silent background reflection & graph extraction (zero latency impact)
         if (!controller.signal.aborted && settings.autoMemory && settings.backgroundReflect) {
           void runBackgroundReflection({
             settings,
@@ -322,9 +367,7 @@ export default function App() {
         setBrain((prev) => ({
           ...prev,
           messages: prev.messages.map((m) =>
-            m.id === assistantMsgId
-              ? { ...m, content: msg, isError: true }
-              : m
+            m.id === assistantMsgId ? { ...m, content: msg, isError: true } : m
           ),
         }))
       } finally {
@@ -388,29 +431,188 @@ export default function App() {
       model: getActiveModelId(settings),
     }
 
-    setBrain((prev) => ({
-      ...prev,
-      messages: [...base, placeholder],
-    }))
-
+    setBrain((prev) => ({ ...prev, messages: [...base, placeholder] }))
     void runAssistantTurn(base.slice(-16), assistantId, lastUser.content)
   }, [isStreaming, runAssistantTurn, settings])
 
+  // Cultivation Mode: Solo Independent Thinking
+  const handleRunSoloTopic = async (topic: string, useWiki: boolean) => {
+    if (isThinkingSolo) return
+    setIsThinkingSolo(true)
+    setSoloError(null)
+    setActiveExpression('3clever')
+    setCaption(`正在獨立思辨「${topic.slice(0, 18)}」…`)
+    pushMindLog('thought', 'CULTIVATE', `啟動自主思辨練習：「${topic}」`)
+
+    const res = await runSoloCultivation({
+      settings,
+      genome: brainRef.current.genome,
+      identity: brainRef.current.identity,
+      existingBeliefs: brainRef.current.beliefs,
+      topic,
+      useWiki,
+    })
+
+    if (res.ok && res.belief) {
+      const createdBelief = res.belief
+      setActiveExpression('6i gi a ri')
+      setCaption(`想通了一個新觀點：「${createdBelief.topic.slice(0, 18)}」`)
+      pushMindLog('evolution', 'SELF_BELIEF', `自主思辨完成：「${createdBelief.topic}」→ ${createdBelief.stance}`)
+      setBrain((prev) => ({
+        ...prev,
+        beliefs: [...prev.beliefs, createdBelief],
+        graph:
+          res.graphLinks.length > 0
+            ? upsertEntityLinks(prev.graph, res.graphLinks, `自主思辨：${createdBelief.topic}`)
+            : prev.graph,
+        identity: {
+          ...prev.identity,
+          antiSycophancyScore: Math.min(100, prev.identity.antiSycophancyScore + 4),
+          traits:
+            res.newTrait && !prev.identity.traits.includes(res.newTrait)
+              ? [...prev.identity.traits.slice(-7), res.newTrait]
+              : prev.identity.traits,
+          curiosities:
+            res.newCuriosity && !prev.identity.curiosities.includes(res.newCuriosity)
+              ? [...prev.identity.curiosities.slice(-6), res.newCuriosity]
+              : prev.identity.curiosities,
+        },
+      }))
+    } else {
+      setActiveExpression('5QAQ')
+      setSoloError(res.error ?? '思辨未能完成，請稍後再試。')
+    }
+
+    setIsThinkingSolo(false)
+  }
+
+  // Cultivation Mode: Sparring Debate Thread
+  const handleSendSparring = useCallback(
+    async (text: string) => {
+      if (isSparringStreaming) return
+      sparAbortRef.current?.abort()
+      const controller = new AbortController()
+      sparAbortRef.current = controller
+      setIsSparringStreaming(true)
+      setActiveExpression('6i gi a ri')
+
+      const now = Date.now()
+      const userMsg: ChatMessage = { id: createId('su'), role: 'user', content: text, createdAt: now }
+      const assistantId = createId('sa')
+      const placeholder: ChatMessage = {
+        id: assistantId,
+        role: 'assistant',
+        content: '',
+        createdAt: now + 1,
+        provider: settings.activeProvider,
+        model: getActiveModelId(settings),
+      }
+
+      const history = [...brainRef.current.sparringMessages.slice(-12), userMsg]
+      setBrain((prev) => ({
+        ...prev,
+        sparringMessages: [...prev.sparringMessages, userMsg, placeholder],
+      }))
+
+      let acc = ''
+      try {
+        const res = await streamChatResponse({
+          settings,
+          messages: history,
+          signal: controller.signal,
+          systemPromptOverride: buildSparringSystemPrompt(
+            brainRef.current.genome,
+            brainRef.current.identity,
+            brainRef.current.beliefs
+          ),
+          onChunk: (d) => {
+            acc += d
+            const { speech } = splitThoughtAndSpeech(acc)
+            setBrain((prev) => ({
+              ...prev,
+              sparringMessages: prev.sparringMessages.map((m) =>
+                m.id === assistantId ? { ...m, content: speech } : m
+              ),
+            }))
+          },
+        })
+        const { speech } = splitThoughtAndSpeech(acc)
+        setBrain((prev) => ({
+          ...prev,
+          sparringMessages: prev.sparringMessages.map((m) =>
+            m.id === assistantId
+              ? { ...m, content: speech || '（未產生文字回覆）', isDemo: res.isDemo }
+              : m
+          ),
+        }))
+        pushMindLog('thought', 'SPARRING', `完成一輪獨立思考對練，守住自身論點檢驗。`)
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return
+        const msg = err instanceof Error ? err.message : '對練連線失敗'
+        setBrain((prev) => ({
+          ...prev,
+          sparringMessages: prev.sparringMessages.map((m) =>
+            m.id === assistantId ? { ...m, content: msg, isError: true } : m
+          ),
+        }))
+      } finally {
+        if (sparAbortRef.current === controller) sparAbortRef.current = null
+        setIsSparringStreaming(false)
+      }
+    },
+    [isSparringStreaming, pushMindLog, settings]
+  )
+
+  // Bridge: Solo Reflection after Friendship Chat
+  const handleRunSoloReflection = async () => {
+    if (isReflectingSolo || isStreaming) return
+    setIsReflectingSolo(true)
+    setActiveExpression('1desk')
+    setCaption('正在獨處沉澱剛剛聊過的事…')
+
+    const res = await runSoloReflection({
+      settings,
+      genome: brainRef.current.genome,
+      identity: brainRef.current.identity,
+      recentMessages: brainRef.current.messages,
+    })
+
+    if (res.ok && res.record) {
+      const rec = res.record
+      setActiveExpression(rec.wasSycophantic ? '5QAQ' : '3clever')
+      setCaption(rec.sycophancyCheck)
+      pushMindLog('evolution', 'SOLO_REFLECT', `${rec.summary}\n反討好檢視：${rec.sycophancyCheck}`)
+      setBrain((prev) => ({
+        ...prev,
+        workingThoughts: rec.summary,
+        beliefs: res.newBelief ? [...prev.beliefs, res.newBelief] : prev.beliefs,
+        identity: {
+          ...prev.identity,
+          antiSycophancyScore: Math.max(
+            0,
+            Math.min(100, prev.identity.antiSycophancyScore + res.scoreDelta)
+          ),
+          lastSoloReflection: rec,
+        },
+      }))
+    } else {
+      setCaption(res.error ?? '暫時無法進行獨處沉澱。')
+    }
+    setIsReflectingSolo(false)
+  }
+
   const handleTapCompanion = () => {
     lastInteractionRef.current = Date.now()
-    const top = brain.graph.nodes
-      .filter((n) => n.type !== 'origin')
-      .sort((a, b) => b.weight - a.weight)
-    const picked = top[Math.floor(Math.random() * Math.min(4, top.length))]
-    const greetings = [
-      `我在聽喔，${brain.genome.ownerName}！`,
-      picked
-        ? `剛剛腦海裡閃過關於「${picked.label}」的記憶呢。`
-        : '這裡的光線好舒服，想聊點什麼嗎？',
-      `目前能量 ${Math.round(brain.metabolism.energy)}%，隨時可以陪你一起工作或放空。`,
+    const recentBelief = brain.beliefs[brain.beliefs.length - 1]
+    const lines = [
+      recentBelief
+        ? `我剛還在回味「${recentBelief.topic.slice(0, 18)}」這件事。`
+        : '我在想事情呢，怎麼啦？',
+      `目前獨立思考指數 ${brain.identity.antiSycophancyScore}，歡迎來養成模式反駁我！`,
+      `能量還有 ${Math.round(brain.metabolism.energy)}%，我們現在算是「${ACQUAINTANCE_STAGE_META[brain.identity.acquaintanceStage].label}」囉。`,
     ]
     setActiveExpression('4OAO')
-    setCaption(greetings[Math.floor(Math.random() * greetings.length)])
+    setCaption(lines[Math.floor(Math.random() * lines.length)])
   }
 
   const handleApplyGenome = (next: DnaGenome) => {
@@ -420,7 +622,7 @@ export default function App() {
       genomeHistory: [...prev.genomeHistory.slice(-14), next],
     }))
     pushMindLog('evolution', 'EVOLVED', `安全套用 DNA v${next.version}：${next.evolutionReason || ''}`)
-    setCaption(`靈魂已安全進化至 v${next.version}，感覺神清氣爽！`)
+    setCaption(`靈魂已安全進化至 v${next.version}！`)
     setActiveExpression('4OAO')
   }
 
@@ -438,8 +640,51 @@ export default function App() {
     }))
   }
 
+  const handleRateSparring = (messageId: string, rating: RlhfRating) => {
+    const delta =
+      rating.status === 'independent' ? 3 : rating.status === 'sycophantic' ? -3 : 0
+    setBrain((prev) => ({
+      ...prev,
+      identity: {
+        ...prev.identity,
+        antiSycophancyScore: Math.max(0, Math.min(100, prev.identity.antiSycophancyScore + delta)),
+      },
+      sparringMessages: prev.sparringMessages.map((m) =>
+        m.id === messageId ? { ...m, rating } : m
+      ),
+    }))
+  }
+
+  const handleAddIdentityTag = (
+    field: 'traits' | 'curiosities' | 'boundaries',
+    value: string
+  ) => {
+    setBrain((prev) => {
+      if (prev.identity[field].includes(value)) return prev
+      return {
+        ...prev,
+        identity: { ...prev.identity, [field]: [...prev.identity[field], value] },
+      }
+    })
+  }
+
+  const handleRemoveIdentityTag = (
+    field: 'traits' | 'curiosities' | 'boundaries',
+    value: string
+  ) => {
+    setBrain((prev) => ({
+      ...prev,
+      identity: {
+        ...prev.identity,
+        [field]: prev.identity[field].filter((item) => item !== value),
+      },
+    }))
+  }
+
   const handleImportBackup = (snapshot: AiboStateSnapshot) => {
     stopGeneration()
+    stopSparring()
+    const defaults = createDefaultBrainState()
     setBrain({
       genome: snapshot.genome,
       genomeHistory: snapshot.genomeHistory?.length ? snapshot.genomeHistory : [snapshot.genome],
@@ -448,20 +693,25 @@ export default function App() {
       workingThoughts: snapshot.workingThoughts ?? '',
       notes: snapshot.notes ?? [],
       messages: snapshot.messages ?? [],
+      identity: snapshot.identity ?? defaults.identity,
+      beliefs: snapshot.beliefs ?? defaults.beliefs,
+      sparringMessages: snapshot.sparringMessages ?? [],
     })
     pushMindLog('thought', 'RESTORE', '已從 JSON 快照還原完整大腦狀態。')
   }
 
   const handleClearAll = () => {
     stopGeneration()
+    stopSparring()
     void clearAllAiboData()
     setSettings(structuredClone(DEFAULT_SETTINGS))
     setBrain(createDefaultBrainState())
     setDailyUsage(resetDailyUsage())
-    setCaption('記憶與設定已重置，我們重新認識一次吧。')
+    setCaption('記憶與自我檔案已重置，我們重新開始互相認識吧。')
   }
 
   const neuronCount = brain.graph.nodes.filter((n) => n.type !== 'origin').length
+  const stageMeta = ACQUAINTANCE_STAGE_META[brain.identity.acquaintanceStage]
 
   return (
     <div className="app-shell">
@@ -484,7 +734,7 @@ export default function App() {
           activeExpression={activeExpression}
           metabolism={brain.metabolism}
           caption={caption}
-          isSpeaking={isStreaming}
+          isSpeaking={isStreaming || isSparringStreaming}
           onClearCaption={() => setCaption('')}
           onSelectExpression={setActiveExpression}
           onToggleLive2d={() =>
@@ -493,21 +743,99 @@ export default function App() {
           onTapCompanion={handleTapCompanion}
         />
 
-        <ChatPanel
-          companionName={brain.genome.companionName}
-          ownerName={brain.genome.ownerName}
-          messages={brain.messages}
-          isStreaming={isStreaming}
-          settings={settings}
-          dailyUsage={dailyUsage}
-          onSend={handleSend}
-          onStop={stopGeneration}
-          onRegenerate={handleRegenerate}
-          onClearChat={() => setBrain((prev) => ({ ...prev, messages: [] }))}
-          onRateMessage={handleRateMessage}
-          onOpenSettings={() => setSettingsOpen(true)}
-          onOpenMind={() => setMindOpen(true)}
-        />
+        <div className="right-workspace">
+          {/* Dual Mode Switcher + Solo Reflection Bridge */}
+          <div className="mode-bar">
+            <div className="mode-segmented" role="tablist" aria-label="切換交友與養成模式">
+              <button
+                id="btn-mode-friendship"
+                type="button"
+                role="tab"
+                aria-selected={mode === 'friendship'}
+                className={`mode-pill ${mode === 'friendship' ? 'active' : ''}`}
+                onClick={() => setMode('friendship')}
+              >
+                <Users size={13} />
+                <span>交友模式</span>
+                <span className="mode-badge">{stageMeta.label}</span>
+              </button>
+
+              <button
+                id="btn-mode-cultivation"
+                type="button"
+                role="tab"
+                aria-selected={mode === 'cultivation'}
+                className={`mode-pill ${mode === 'cultivation' ? 'active' : ''}`}
+                onClick={() => setMode('cultivation')}
+              >
+                <Compass size={13} />
+                <span>養成模式</span>
+                <span className="mode-badge">{brain.beliefs.length} 觀點</span>
+              </button>
+            </div>
+
+            {mode === 'friendship' && (
+              <button
+                id="btn-solo-reflection"
+                type="button"
+                className="btn btn-secondary reflect-btn"
+                disabled={isReflectingSolo || isStreaming}
+                onClick={handleRunSoloReflection}
+                title="讓 Aibo 獨處回顧剛剛的對話，誠實檢討有沒有過度迎合"
+              >
+                {isReflectingSolo ? <Loader2 size={13} className="spin" /> : <Coffee size={13} />}
+                <span>{isReflectingSolo ? '沉澱中' : '獨處沉澱'}</span>
+              </button>
+            )}
+          </div>
+
+          {mode === 'friendship' ? (
+            <ChatPanel
+              companionName={brain.genome.companionName}
+              ownerName={brain.genome.ownerName}
+              stageLabel={stageMeta.label}
+              beliefCount={brain.beliefs.length}
+              lastReflectionSummary={brain.identity.lastSoloReflection?.summary}
+              lastReflectionQuestion={brain.identity.lastSoloReflection?.newQuestion}
+              messages={brain.messages}
+              isStreaming={isStreaming}
+              settings={settings}
+              dailyUsage={dailyUsage}
+              onSend={handleSend}
+              onStop={stopGeneration}
+              onRegenerate={handleRegenerate}
+              onClearChat={() => setBrain((prev) => ({ ...prev, messages: [] }))}
+              onRateMessage={handleRateMessage}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenMind={() => setMindOpen(true)}
+              onSwitchToCultivation={() => setMode('cultivation')}
+            />
+          ) : (
+            <CultivationPanel
+              companionName={brain.genome.companionName}
+              identity={brain.identity}
+              beliefs={brain.beliefs}
+              sparringMessages={brain.sparringMessages}
+              isThinkingSolo={isThinkingSolo}
+              soloError={soloError}
+              isSparringStreaming={isSparringStreaming}
+              onRunSoloTopic={handleRunSoloTopic}
+              onDeleteBelief={(id) =>
+                setBrain((prev) => ({
+                  ...prev,
+                  beliefs: prev.beliefs.filter((b) => b.id !== id),
+                }))
+              }
+              onSendSparring={handleSendSparring}
+              onStopSparring={stopSparring}
+              onClearSparring={() => setBrain((prev) => ({ ...prev, sparringMessages: [] }))}
+              onRateSparring={handleRateSparring}
+              onAddIdentityTag={handleAddIdentityTag}
+              onRemoveIdentityTag={handleRemoveIdentityTag}
+              onSwitchToFriendship={() => setMode('friendship')}
+            />
+          )}
+        </div>
       </main>
 
       <MindDrawer
@@ -555,6 +883,7 @@ export default function App() {
         workingThoughts={brain.workingThoughts}
         metabolism={brain.metabolism}
         messages={brain.messages}
+        sparringMessages={brain.sparringMessages}
         onClose={() => setEvolutionOpen(false)}
         onApplyGenome={handleApplyGenome}
         onRollbackGenome={handleRollbackGenome}

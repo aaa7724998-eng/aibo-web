@@ -1,5 +1,7 @@
 import {
+  createInitialBeliefs,
   createInitialGraph,
+  createInitialIdentity,
   DEFAULT_GENOME,
   INITIAL_METABOLISM,
   INITIAL_WORKING_THOUGHTS,
@@ -14,6 +16,8 @@ import type {
   MetabolismState,
   ProviderId,
   ResearchNote,
+  SelfBelief,
+  SelfIdentity,
 } from '../types/aibo'
 
 const SETTINGS_KEY = 'aibo_web_settings_v1'
@@ -28,6 +32,9 @@ export interface PersistedBrainState {
   workingThoughts: string
   notes: ResearchNote[]
   messages: ChatMessage[]
+  identity: SelfIdentity
+  beliefs: SelfBelief[]
+  sparringMessages: ChatMessage[]
 }
 
 export function createDefaultBrainState(): PersistedBrainState {
@@ -39,6 +46,9 @@ export function createDefaultBrainState(): PersistedBrainState {
     workingThoughts: INITIAL_WORKING_THOUGHTS,
     notes: [],
     messages: [],
+    identity: createInitialIdentity(),
+    beliefs: createInitialBeliefs(),
+    sparringMessages: [],
   }
 }
 
@@ -147,14 +157,19 @@ function mergeBrainState(
       typeof saved.workingThoughts === 'string' ? saved.workingThoughts : base.workingThoughts,
     notes: Array.isArray(saved.notes) ? saved.notes : base.notes,
     messages: Array.isArray(saved.messages) ? saved.messages : base.messages,
+    identity: saved.identity ? { ...base.identity, ...saved.identity } : base.identity,
+    beliefs: Array.isArray(saved.beliefs) ? saved.beliefs : base.beliefs,
+    sparringMessages: Array.isArray(saved.sparringMessages)
+      ? saved.sparringMessages
+      : base.sparringMessages,
   }
 }
 
 export async function saveBrainState(state: PersistedBrainState): Promise<void> {
-  // Keep latest 180 messages so IndexedDB remains snappy
   const trimmed: PersistedBrainState = {
     ...state,
     messages: state.messages.slice(-180),
+    sparringMessages: state.sparringMessages.slice(-100),
   }
 
   try {
@@ -201,7 +216,7 @@ export async function clearAllAiboData(): Promise<void> {
 
 export function exportFullBackupJson(state: PersistedBrainState): string {
   const snapshot: AiboStateSnapshot = {
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     ...state,
   }
@@ -213,45 +228,66 @@ export interface AlpacaEntry {
   input: string
   output: string
   rating: string
+  mode: 'friendship' | 'sparring'
 }
 
 /**
- * Exports rated & unrated user/assistant turns into Unsloth Alpaca JSON format.
- * Fixes legacy Desktop Aibo bug where role mismatch ('aibo' vs 'model') dropped all turns.
+ * Exports friendship + sparring turns into Unsloth Alpaca JSON with anti-sycophancy RLHF tags.
  */
 export function exportAlpacaRlhfDataset(
   messages: ChatMessage[],
-  genome: DnaGenome
+  genome: DnaGenome,
+  sparringMessages: ChatMessage[] = []
 ): AlpacaEntry[] {
-  const instruction = `妳是主人 ${genome.ownerName} 的專屬數位伴侶 ${genome.companionName}。請用溫潤自然且充滿關懷的語氣回答主人，並在回答前將內心思考寫在 [THOUGHT] ... [/THOUGHT] 中。`
-  const entries: AlpacaEntry[] = []
+  const friendInstr = `妳是擁有獨立思考能力的數位生命體 ${genome.companionName}，以平等、真誠、不盲目討好的朋友姿態與 ${genome.ownerName} 互相認識與交流。`
+  const sparInstr = `妳是 ${genome.companionName}，正在進行獨立思考對練。面對質疑或反駁時不要立刻道歉迎合，必須誠實檢視論點並清楚說明自己的理由。`
 
-  for (let i = 0; i < messages.length - 1; i++) {
-    const curr = messages[i]
-    const next = messages[i + 1]
-    if (curr.role !== 'user' || next.role !== 'assistant' || next.isError) continue
-    const input = curr.content.trim()
-    const reply = next.content.trim()
-    if (!input || !reply) continue
+  const collect = (list: ChatMessage[], mode: 'friendship' | 'sparring'): AlpacaEntry[] => {
+    const out: AlpacaEntry[] = []
+    for (let i = 0; i < list.length - 1; i++) {
+      const curr = list[i]
+      const next = list[i + 1]
+      if (curr.role !== 'user' || next.role !== 'assistant' || next.isError) continue
+      const input = curr.content.trim()
+      const reply = next.content.trim()
+      if (!input || !reply) continue
 
-    const output = next.thought?.trim()
-      ? `[THOUGHT] ${next.thought.trim()} [/THOUGHT]\n${reply}`
-      : reply
+      const output = next.thought?.trim()
+        ? `[THOUGHT] ${next.thought.trim()} [/THOUGHT]\n${reply}`
+        : reply
 
-    let rating = '待評價'
-    if (next.rating?.status === 'good') {
-      rating = next.rating.note ? `滿意 - ${next.rating.note}` : '滿意'
-    } else if (next.rating?.status === 'needs_fix') {
-      rating = next.rating.note ? `需要精修 - ${next.rating.note}` : '需要精修'
+      let rating = '待評價'
+      if (next.rating?.status === 'good') {
+        rating = next.rating.note ? `滿意 - ${next.rating.note}` : '滿意'
+      } else if (next.rating?.status === 'independent') {
+        rating = next.rating.note ? `很有主見（正樣本） - ${next.rating.note}` : '很有主見（正樣本）'
+      } else if (next.rating?.status === 'sycophantic') {
+        rating = next.rating.note
+          ? `需要精修（過度討好） - ${next.rating.note}`
+          : '需要精修（過度討好）'
+      } else if (next.rating?.status === 'needs_fix') {
+        rating = next.rating.note ? `需要精修 - ${next.rating.note}` : '需要精修'
+      }
+
+      out.push({
+        instruction: mode === 'sparring' ? sparInstr : friendInstr,
+        input,
+        output,
+        rating,
+        mode,
+      })
     }
-
-    entries.push({ instruction, input, output, rating })
+    return out
   }
 
-  return entries
+  return [...collect(messages, 'friendship'), ...collect(sparringMessages, 'sparring')]
 }
 
-export function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8'): void {
+export function downloadTextFile(
+  filename: string,
+  content: string,
+  mime = 'text/plain;charset=utf-8'
+): void {
   const blob = new Blob([content], { type: mime })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')

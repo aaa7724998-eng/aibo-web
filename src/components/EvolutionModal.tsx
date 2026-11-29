@@ -38,6 +38,7 @@ interface EvolutionModalProps {
   workingThoughts: string
   metabolism: MetabolismState
   messages: ChatMessage[]
+  sparringMessages: ChatMessage[]
   onClose: () => void
   onApplyGenome: (next: DnaGenome) => void
   onRollbackGenome: (version: number) => void
@@ -52,6 +53,7 @@ export function EvolutionModal({
   workingThoughts,
   metabolism,
   messages,
+  sparringMessages,
   onClose,
   onApplyGenome,
   onRollbackGenome,
@@ -75,13 +77,15 @@ export function EvolutionModal({
   const [evolveErrors, setEvolveErrors] = useState<string[]>([])
 
   const alpacaEntries = useMemo(
-    () => exportAlpacaRlhfDataset(messages, genome),
-    [messages, genome]
+    () => exportAlpacaRlhfDataset(messages, genome, sparringMessages),
+    [messages, genome, sparringMessages]
   )
 
   if (!isOpen) return null
 
-  const goodCount = alpacaEntries.filter((e) => e.rating.startsWith('滿意')).length
+  const goodCount = alpacaEntries.filter(
+    (e) => e.rating.startsWith('滿意') || e.rating.startsWith('很有主見')
+  ).length
   const fixCount = alpacaEntries.filter((e) => e.rating.startsWith('需要精修')).length
   const pendingCount = alpacaEntries.length - goodCount - fixCount
 

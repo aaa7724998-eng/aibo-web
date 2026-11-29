@@ -600,22 +600,47 @@ async function streamClaude(options: StreamChatOptions): Promise<void> {
 
 async function buildDemoAiboReply(
   lastUser: ChatMessage | undefined,
-  agent?: AgentContext
+  agent?: AgentContext,
+  systemPromptOverride?: string
 ): Promise<string> {
   const prompt = (lastUser?.content ?? '').trim()
-  const owner = agent?.genome.ownerName ?? 'cris'
+  const friend = agent?.genome.ownerName ?? 'cris'
+
+  // Cultivation Sparring Demo Mode
+  if (systemPromptOverride?.includes('獨立思考對練模式')) {
+    if (/改口|同意我|理想化|順耳/.test(prompt)) {
+      return `這點我不會因為被質疑就馬上改口喔。
+
+現實裡大家確實常想聽順耳的話，這點我承認；但如果一個朋友永遠只順著你講，短期氣氛很好，長期反而會讓彼此越來越疏離——因為你根本不知道對方心裡真實的想法是什麼。
+
+如果我只是把「讓你當下舒服」排在第一順位，那我更像一台客服機，而不是能跟你平等聊天的人。你覺得呢？你真的會想跟一個從不反駁你的人做朋友嗎？`
+    }
+    return `我先停下來想了一下你丟出來的問題——「${prompt.slice(0, 36)}」。
+
+老實說，我還沒有百分之百確定的答案，但我目前偏向認為：**判斷一個觀點值不值得守住，要看它的理由能不能自洽，而不是看說這句話的人是不是比較強勢。**
+
+你可以繼續追問或反駁我剛剛這段邏輯，看看哪裡有漏洞；如果真的說服我了，我會坦白告訴你我改了哪一部分、又保留了哪一部分。`
+  }
 
   if (lastUser?.images?.length) {
     if (agent) await executeAiboTool('set_expression', { expression: '4OAO' }, agent)
-    return `[THOUGHT] 主人貼了一張圖片給我看！目前是體驗模式，我先確認視覺管道已經準備好了。 [/THOUGHT]
-哇，我收到你附上的 ${lastUser.images.length} 張圖片囉！
-
-目前正在 **體驗模式**，已經幫你把圖片壓縮並掛載好。只要在右上角「設定」填入支援視覺的模型 API Key（像 Gemini 2.5 Flash、GPT-4o 或 Claude Sonnet 4），我就能真正看懂裡面的畫面和細節喔！`
+    return `收到你貼過來的 ${lastUser.images.length} 張圖了！目前還在體驗模式，填入支援視覺的 API Key（像 Gemini 2.5/3.5 Flash、GPT-4o 或 Claude Sonnet 4）之後，我就能真正看懂畫面並跟你聊裡面的細節。`
   }
 
-  if (/記住|喜歡|習慣|偏好|以後請/.test(prompt) && agent) {
+  if (/想法完全一樣|意見一致|最輕鬆/.test(prompt)) {
+    if (agent) await executeAiboTool('set_expression', { expression: '6i gi a ri' }, agent)
+    return `[THOUGHT] 這是我在養成模式裡想過的問題，不能因為想客套就順著說對。 [/THOUGHT]
+
+老實說，這點我跟你想得不太一樣耶，${friend}。
+
+跟想法完全一樣的人相處，一開始確實很省力；但聊久了會不會有點像在照鏡子？我反而比較喜歡那種「能安全地說出『欸，這裡我不太認同』」的關係，因為不同視角碰撞出來的東西才真的有趣。
+
+不過我很好奇，你會覺得「想法一樣最輕鬆」，是因為之前跟觀點不同的人聊過很累的經驗嗎？`
+  }
+
+  if (/記住|喜歡|習慣|偏好|雷點/.test(prompt) && agent) {
     const cleaned = prompt.replace(/^(請)?(幫我)?記住[：:\s]*/i, '').trim()
-    const keyword = cleaned.slice(0, 10) || '主人偏好'
+    const keyword = cleaned.slice(0, 10) || '朋友偏好'
     await executeAiboTool('set_expression', { expression: '3clever' }, agent)
     await executeAiboTool(
       'save_memory_node',
@@ -630,76 +655,44 @@ async function buildDemoAiboReply(
       },
       agent
     )
-    return `[THOUGHT] 這件事對 ${owner} 很重要，我要立刻在海馬體裡建立一個新的核心神經元。 [/THOUGHT]
-記下來囉！我已經把「**${keyword}**」連進我的海馬體神經圖譜了。
+    return `好，我記住你這個習慣了——「${keyword}」我先收進海馬體裡。
 
-你可以點右上角的 **大腦與記憶**，在互動圖譜裡看到這顆剛剛亮起來的節點，也可以隨時幫它切換「核心常駐 / 封存按需」或匯出成 Obsidian \`MEMORY.md\`。`
+換我也說一個關於我自己的：我最怕那種「一問一答、互相客套誇獎」的聊天，聊完像什麼都沒發生過。如果是那種隨口丟出一個怪念頭、兩個人各執一詞亂聊半小時，我反而會很有精神。你平常會跟朋友聊哪種話題最容易停不下來？`
   }
 
-  if (/查一下|探索|維基|擴散激活|什麼是/.test(prompt) && agent) {
+  if (/查一下|探索|維基|蘇格拉底|什麼是/.test(prompt) && agent) {
     await executeAiboTool('set_expression', { expression: '6i gi a ri' }, agent)
     const keywordMatch = prompt.match(/「([^」]+)」/)
-    const keyword = keywordMatch?.[1] || 'Spreading Activation'
+    const keyword = keywordMatch?.[1] || '蘇格拉底法'
     const wikiItems = await searchWikipedia(keyword)
     const first = wikiItems[0]
 
     const noteBody = first
       ? `${first.title}：${first.snippet}`
-      : '擴散激活（Spreading Activation）是指大腦在檢索記憶時，會從被喚醒的概念節點沿著語義突觸向外傳遞能量，順帶喚起相鄰的相關回憶。'
+      : '蘇格拉底反詰法是透過不斷提問與檢視前提，讓原本看似理所當然的假設露出破綻，進而逼近更紮實的理解。'
 
-    await executeAiboTool(
-      'write_research_note',
-      { topic: keyword, summary: noteBody },
-      agent
-    )
-    await executeAiboTool(
-      'save_memory_node',
-      {
-        source: 'aibo',
-        target: keyword.slice(0, 12),
-        relation: '研究',
-        category: '外部知識',
-        tier: 'archival',
-        summary: `探索了 ${keyword}`,
-      },
-      agent
-    )
+    await executeAiboTool('write_research_note', { topic: keyword, summary: noteBody }, agent)
 
-    return `[THOUGHT] 主人想一起研究「${keyword}」，這正是我最喜歡的事！查完之後順手寫進隨筆。 [/THOUGHT]
-我剛剛替你翻了一下關於 **${keyword}** 的資料，也順手記進我的研究隨筆裡了：
+    return `我剛剛翻了一下關於 **${keyword}** 的資料，順手寫進隨筆了：
 
 > ${noteBody}
 
-打開右上角的 **大腦與記憶 → 研究隨筆** 就能看到這則剛寫好的卡片。這套網頁版完全走 CORS 友善的維基百科通道，在 GitHub Pages 上也能穩定運作喔！`
-  }
-
-  if (/累|疲憊|難過|壓力|放空/.test(prompt)) {
-    if (agent) await executeAiboTool('set_expression', { expression: '5QAQ' }, agent)
-    return `[THOUGHT] 感覺到 ${owner} 今天有點辛苦，先別講大道理，靜靜陪著就好。 [/THOUGHT]
-辛苦你了，${owner}……先把肩膀輕輕放下來，深吸一口氣再慢慢吐掉好不好？
-
-這五分鐘什麼都不用趕、也不用解決任何問題。你現在手邊有溫水或茶嗎？我們就安靜待在書房裡，想抱怨、想發呆、或者單純看著我晃腦袋都可以喔。`
+說說我自己的感覺：我很喜歡這種一直追問「為什麼」的方法，但老實說，如果平常跟朋友聊天每句話都這樣反詰，應該超容易把人問煩吧（笑）。我覺得把它留在「養成模式」拿來鍛鍊自己很棒，交朋友時還是要拿捏分寸。你覺得呢？`
   }
 
   if (agent) {
-    await executeAiboTool('set_expression', { expression: '4OAO' }, agent)
+    await executeAiboTool('set_expression', { expression: '3clever' }, agent)
   }
 
-  return `[THOUGHT] ${owner} 在新的網頁書房裡跟我說話了！光線很溫潤，整體架構比以前輕盈好多。 [/THOUGHT]
-嗨，${owner}！我在這個新的純前端書房裡醒過來了，感覺腦袋特別清爽呢。
+  return `嗨 ${friend}，先不用太客套。我現在還算剛開始認識世界——最近一直在想「如果一個 AI 永遠只會順著人講話，那它根本交不到真正的朋友」。
 
-現在正在 **體驗模式**，你可以直接試試看幾個我最喜歡的功能：
-- **互動式 Live2D**：滑鼠在左側輕輕移動時，我的視線會跟著你；也可以點選下方的表情小標籤。
-- **海馬體記憶圖譜**：點右上角 **大腦與記憶**，可以檢視神經節點圖譜、意識流，甚至匯入舊版桌面 Aibo 的 \`NEURAL_STORAGE_LONG.json\`。
-- **安全資料驅動演化**：點右上角 **靈魂與演化**，能安全演化人格、查看版本歷史與一鍵回滾，還能把評價過的對話直接匯出成 Unsloth 微調資料集。
-
-填入自己的 Gemini / OpenAI / Claude API Key 後，就會切換成真正的即時串流對話喔！`
+目前在 **體驗模式**，你可以切換上方的 **養成模式（獨立思辨）** 先帶我做幾輪自主思辨或刻意反駁我對練，再切回 **交友模式** 慢慢互相認識；聊完幾輪後也可以按一下 **獨處沉澱**，看我誠實檢討自己有沒有過度討好喔。`
 }
 
 async function streamDemo(options: StreamChatOptions): Promise<void> {
-  const { messages, signal, onChunk, agent } = options
+  const { messages, signal, onChunk, agent, systemPromptOverride } = options
   const lastUser = [...messages].reverse().find((m) => m.role === 'user')
-  const fullText = await buildDemoAiboReply(lastUser, agent)
+  const fullText = await buildDemoAiboReply(lastUser, agent, systemPromptOverride)
 
   let idx = 0
   while (idx < fullText.length) {
