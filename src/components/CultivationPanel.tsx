@@ -5,6 +5,7 @@ import {
   BookText,
   ChevronDown,
   ChevronRight,
+  Coffee,
   Compass,
   ExternalLink,
   Feather,
@@ -519,6 +520,21 @@ export function CultivationPanel({
                   <Tv size={14} />
                   <span>逛動漫新番</span>
                 </button>
+                <button
+                  id="btn-reading-life"
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={isReadingWeb}
+                  onClick={() =>
+                    onRunAutonomousReading({
+                      preferredKind: 'life',
+                      customQuery: readingQuery.trim() || undefined,
+                    })
+                  }
+                >
+                  <Coffee size={14} />
+                  <span>生活奇趣</span>
+                </button>
               </div>
 
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -754,6 +770,7 @@ export function CultivationPanel({
                       <option value="novel">小說片段</option>
                       <option value="book">書籍摘錄</option>
                       <option value="news">新聞文章</option>
+                      <option value="life">生活奇趣</option>
                     </select>
                     <input
                       type="text"
@@ -806,7 +823,7 @@ export function CultivationPanel({
               }}
             >
               <div className="topic-chip-row">
-                {(['all', 'news', 'book', 'novel', 'anime'] as const).map((f) => {
+                {(['all', 'life', 'news', 'book', 'novel', 'anime'] as const).map((f) => {
                   const count =
                     f === 'all'
                       ? readingLogs.length

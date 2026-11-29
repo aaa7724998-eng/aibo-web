@@ -57,11 +57,29 @@ const CURATED_ANIME = [
   '魔法少女小圓',
 ]
 
+const CURATED_LIFE = [
+  '手沖咖啡',
+  '台灣夜市',
+  '拉麵',
+  '珍珠奶茶',
+  '京都',
+  '冰島',
+  '極光',
+  '鐵道旅行',
+  '水豚',
+  '章魚',
+  '黑膠唱片',
+  '薩爾達傳說',
+  '桌遊',
+  '溫泉',
+]
+
 const KIND_LABEL = {
   news: '今日新聞',
   book: '深度書單',
   novel: '小說心得',
   anime: '動漫追番',
+  life: '生活奇趣',
 }
 
 function stripHtml(html) {
@@ -99,7 +117,7 @@ function getTaiwanDateParts(now = new Date()) {
 }
 
 function decideKind(entries, forcedKind) {
-  if (['news', 'book', 'novel', 'anime'].includes(forcedKind)) {
+  if (['news', 'book', 'novel', 'anime', 'life'].includes(forcedKind)) {
     return {
       kind: forcedKind,
       reason: `雲端排程指定探索「${KIND_LABEL[forcedKind]}」，幫自己多累積一篇新筆記。`,
@@ -117,16 +135,19 @@ function decideKind(entries, forcedKind) {
         reason: '台灣時間早晨，精神正好，先逛逛今天世界上發生了什麼新聞。',
       }
     }
-    return { kind: 'book', reason: '連看了兩則早報，換翻一本書沉澱一下。' }
+    return { kind: 'life', reason: '連看了兩則早報，換逛點美食、旅行或有趣冷知識調劑一下！' }
   }
   if (hour >= 18 && hour < 21) {
-    if (repeated !== 'anime') {
+    if (repeated !== 'anime' && Math.random() < 0.6) {
       return {
         kind: 'anime',
         reason: '傍晚收工時段到了，想逛逛本季熱門新番或經典動漫放鬆一下！',
       }
     }
-    return { kind: 'novel', reason: '剛連逛了兩部動漫，換看一段小說轉換氣氛。' }
+    return {
+      kind: repeated === 'life' ? 'novel' : 'life',
+      reason: '傍晚輕鬆時間，想逛點美食、旅行、音樂或有趣的生活冷知識！',
+    }
   }
   if (hour >= 21 || hour < 5) {
     if (repeated !== 'novel') {
@@ -135,10 +156,10 @@ function decideKind(entries, forcedKind) {
         reason: '夜深安靜了下來，適合翻開一本小說體會故事裡的餘韻。',
       }
     }
-    return { kind: 'book', reason: '連讀了兩段小說，換一本溫和的思考書收斂靈感。' }
+    return { kind: 'life', reason: '連讀了兩段小說，換點輕鬆有趣的生活奇趣看看。' }
   }
   return repeated === 'book'
-    ? { kind: 'anime', reason: '連讀了兩本書，想換個有畫面感的動漫故事看看。' }
+    ? { kind: 'life', reason: '連讀了兩本書，想換個輕鬆的美食旅行或冷知識看看！' }
     : { kind: 'book', reason: '午後思緒清晰，挑一本深度好書挑戰自己原本的想法。' }
 }
 
@@ -254,10 +275,12 @@ async function fetchMaterial(kind, excludeTitles, excludeUrls) {
     if (ext) return { ...ext, authorOrSource: '經典動漫片單 · 維基導覽' }
   }
 
-  const list = kind === 'novel' ? CURATED_NOVELS : CURATED_BOOKS
+  const list =
+    kind === 'life' ? CURATED_LIFE : kind === 'novel' ? CURATED_NOVELS : CURATED_BOOKS
   const pool = list.filter(
     (b) =>
       !excludeTitles.has(`《${b}》`.toLowerCase()) &&
+      !excludeTitles.has(b.toLowerCase()) &&
       !excludeUrls.has(`https://zh.wikipedia.org/wiki/${encodeURIComponent(b)}`.toLowerCase())
   )
   const chosen = (pool.length ? pool : list)[
@@ -267,7 +290,13 @@ async function fetchMaterial(kind, excludeTitles, excludeUrls) {
   if (ext) {
     return {
       ...ext,
-      authorOrSource: kind === 'novel' ? '小說閱讀 · 經典文學' : '深度書單 · 書籍導讀',
+      title: kind === 'life' ? ext.title.replace(/^《|》$/g, '') : ext.title,
+      authorOrSource:
+        kind === 'life'
+          ? '生活奇趣 · 美食／旅行／冷知識'
+          : kind === 'novel'
+          ? '小說閱讀 · 經典文學'
+          : '深度書單 · 書籍導讀',
     }
   }
   return null

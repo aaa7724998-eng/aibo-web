@@ -578,4 +578,52 @@ Dialogue: 0,0:00:10.00,0:00:13.00,Default,,0,0,0,,{\\an8}我們再去看看半�
     expect(prompt).not.toContain('室內燈光')
     expect(prompt).not.toContain('深具啟發意義')
   })
+
+  it('activates beliefs only on matching topics, applies anti-question-loop brake, and picks life trivia at midday', async () => {
+    const { DEFAULT_GENOME: genome, createInitialIdentity, INITIAL_METABOLISM: meta, createInitialGraph, createInitialBeliefs } =
+      await import('../config/defaultGenome')
+    const { buildAiboSystemPrompt, didEndWithQuestion, recallRelevantBeliefs } = await import(
+      './agentHarness'
+    )
+    const { decideReadingKind } = await import('./readingEngine')
+
+    const beliefs = createInitialBeliefs()
+    // Casual dinner chat should NOT wake up philosophical beliefs!
+    expect(recallRelevantBeliefs(beliefs, '今天晚餐好想吃拉麵喔')).toHaveLength(0)
+    // Asking about friendship/opinions DOES wake up the matching belief!
+    expect(recallRelevantBeliefs(beliefs, '你覺得真正的朋友一定要意見一致嗎')).toHaveLength(1)
+
+    expect(didEndWithQuestion('你晚餐吃了嗎？')).toBe(true)
+    expect(didEndWithQuestion('「真的嗎？」')).toBe(true)
+    expect(didEndWithQuestion('剛吃完拉麵，超飽。')).toBe(false)
+
+    const casualPrompt = buildAiboSystemPrompt({
+      genome,
+      identity: createInitialIdentity(),
+      beliefs,
+      lastAssistantEndedWithQuestion: true,
+      metabolism: meta,
+      graph: createInitialGraph(),
+      workingThoughts: '',
+      notes: [],
+      latestUserText: '今天晚餐好想吃拉麵喔',
+      autoMemory: true,
+      onSetExpression: () => {},
+      onSaveEntityLink: () => {},
+      onRecordBelief: () => {},
+      onWriteNote: () => {},
+      onActivity: () => {},
+      onMindLog: () => {},
+    })
+    expect(casualPrompt).not.toContain('真正的朋友需要意見完全一致嗎')
+    expect(casualPrompt).toContain('上一則你剛問過問題')
+
+    const midday = decideReadingKind({
+      metabolism: { ...meta, energy: 80, valence: 0.2 },
+      identity: createInitialIdentity(),
+      recentLogs: [],
+      now: new Date(2026, 10, 29, 12, 30, 0),
+    })
+    expect(midday.kind).toBe('life')
+  })
 })

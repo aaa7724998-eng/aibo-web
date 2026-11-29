@@ -328,3 +328,68 @@ export async function fetchNovelToRead(
 
   return null
 }
+
+const CURATED_LIFE_TOPICS = [
+  '手沖咖啡',
+  '台灣夜市',
+  '拉麵',
+  '珍珠奶茶',
+  '抹茶',
+  '壽司',
+  '京都',
+  '冰島',
+  '極光',
+  '鐵道旅行',
+  '溫泉',
+  '水豚',
+  '企鵝',
+  '章魚',
+  '深海生物',
+  '城市流行',
+  '黑膠唱片',
+  '薩爾達傳說',
+  '樂高',
+  '桌遊',
+  '夜市牛排',
+  '貓咖啡館',
+]
+
+/**
+ * Fetches fun everyday life, food, travel, music, gaming, or weird-world trivia from zh.wikipedia.
+ * Keeps Aibo's autonomous interests lively and relatable instead of overly philosophical/bookish.
+ */
+export async function fetchLifeTriviaToExplore(
+  customTopic?: string,
+  excludeTitles: string[] = []
+): Promise<FetchedReadingMaterial | null> {
+  const excluded = new Set(excludeTitles.map((t) => t.toLowerCase()))
+  const cleanCustom = customTopic?.trim()
+
+  if (cleanCustom) {
+    const ext = await fetchWikipediaExtract(cleanCustom, 'zh', 1300)
+    if (ext) {
+      return {
+        title: ext.title,
+        authorOrSource: '生活奇趣 · 隨興探索',
+        sourceUrl: ext.sourceUrl,
+        excerpt: ext.excerpt,
+      }
+    }
+  }
+
+  const available = CURATED_LIFE_TOPICS.filter(
+    (t) => !excluded.has(t.toLowerCase()) && !excluded.has(`《${t}》`.toLowerCase())
+  )
+  const pool = available.length > 0 ? available : CURATED_LIFE_TOPICS
+  const chosen = pool[Math.floor(Math.random() * pool.length)]
+  const ext = await fetchWikipediaExtract(chosen, 'zh', 1300)
+  if (ext) {
+    return {
+      title: ext.title,
+      authorOrSource: '生活奇趣 · 美食／旅行／冷知識',
+      sourceUrl: ext.sourceUrl,
+      excerpt: ext.excerpt,
+    }
+  }
+  return null
+}

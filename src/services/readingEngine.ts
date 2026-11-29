@@ -16,6 +16,7 @@ import { fetchAnimeToExplore } from './animeTools'
 import type { EntityRelationInput } from './hippocampus'
 import {
   fetchBookToRead,
+  fetchLifeTriviaToExplore,
   fetchLiveWorldNews,
   fetchNovelToRead,
   type FetchedReadingMaterial,
@@ -45,6 +46,11 @@ export const READING_KIND_META: Record<
     short: '動漫',
     tagline: '逛本季新番、吃字幕逐集追番、多頁漫畫共讀',
   },
+  life: {
+    label: '生活奇趣',
+    short: '生活',
+    tagline: '美食、旅行、音樂、遊戲與有趣冷知識',
+  },
 }
 
 const OFFLINE_FALLBACKS: Record<ReadingKind, FetchedReadingMaterial> = {
@@ -72,6 +78,12 @@ const OFFLINE_FALLBACKS: Record<ReadingKind, FetchedReadingMaterial> = {
     excerpt:
       '打倒魔王之後的十年冒險結束，長壽的精靈魔法使芙莉蓮直到人類夥伴欣梅爾離世，才驚覺自己對人類短暫的生命一無所知，於是重新踏上「了解人類」的旅程。',
   },
+  life: {
+    title: '手沖咖啡與台灣夜市文化（離線選讀）',
+    authorOrSource: '生活奇趣筆記',
+    excerpt:
+      '同一支淺焙咖啡豆，光是水溫差個五度或研磨粗細調一格，入口的果酸跟甜感就會完全不一樣；就像台灣夜市每個攤位都有自己暗藏的火候秘訣。',
+  },
 }
 
 export interface ReadingDecision {
@@ -82,8 +94,7 @@ export interface ReadingDecision {
 /**
  * Autonomous Reading Decision:
  * Aibo decides whether she feels like reading today's news, finding a book,
- * immersing in a novel, or browsing seasonal anime based on time of day,
- * energy, mood, curiosities, and anti-repetition.
+ * immersing in a novel, browsing seasonal anime, or exploring everyday life trivia.
  */
 export function decideReadingKind(params: {
   metabolism: MetabolismState
@@ -121,7 +132,21 @@ export function decideReadingKind(params: {
     }
   }
 
-  // 2. Evening unwind (18:00 - 20:59) -> Anime / Manga roaming!
+  // 2. Midday lunch unwind (12:00 - 13:59) -> Everyday Life & Fun Trivia!
+  if (hour >= 12 && hour < 14) {
+    if (repeatedKind !== 'life') {
+      return {
+        kind: 'life',
+        reason: '中午放空時間到，想逛點美食、旅行、音樂或有趣的冷知識換換心情！',
+      }
+    }
+    return {
+      kind: 'anime',
+      reason: '剛連逛了兩篇生活奇趣，順便看看最近有什麼新番或有趣動畫。',
+    }
+  }
+
+  // 3. Evening unwind (18:00 - 20:59) -> Anime / Manga roaming!
   if (hour >= 18 && hour < 21) {
     if (repeatedKind !== 'anime') {
       return {
@@ -130,12 +155,12 @@ export function decideReadingKind(params: {
       }
     }
     return {
-      kind: 'novel',
-      reason: '剛連逛了兩部動漫，想換點文字節奏翻一段小說沉澱一下。',
+      kind: 'life',
+      reason: '剛連逛了兩部動漫，換看點美食、旅行或有趣的生活冷知識放鬆一下！',
     }
   }
 
-  // 3. Morning with good energy -> Today's News (if not repeated twice)
+  // 4. Morning with good energy -> Today's News (if not repeated twice)
   if (hour >= 5 && hour < 12 && metabolism.energy >= 55) {
     if (repeatedKind !== 'news' && !readNewsToday) {
       return {
@@ -145,13 +170,13 @@ export function decideReadingKind(params: {
     }
     if (repeatedKind === 'news') {
       return {
-        kind: 'book',
-        reason: '剛連看了兩則新聞，資訊有點快，想靜下來找一本書讀點深一點的東西。',
+        kind: 'life',
+        reason: '剛連看了兩則新聞，想換點輕鬆的美食、旅行或有趣冷知識調劑一下！',
       }
     }
   }
 
-  // 4. Afternoon / Daytime -> Book (curiosity-driven), rotating cleanly if repeated
+  // 5. Afternoon / Daytime -> Book (curiosity-driven), rotating cleanly if repeated
   if (repeatedKind === 'book') {
     if (!readNewsToday) {
       return {
@@ -160,8 +185,8 @@ export function decideReadingKind(params: {
       }
     }
     return {
-      kind: 'anime',
-      reason: '連看了兩本硬核書籍，腦袋想換個有畫面感的風景，決定逛逛動漫轉換一下節奏！',
+      kind: 'life',
+      reason: '連看了兩本硬核書籍，腦袋想輕鬆一下，逛逛美食旅行或冷知識換個口味！',
     }
   }
 
@@ -324,6 +349,8 @@ export async function runAutonomousReading(params: {
       .map((l) => l.sourceUrl)
       .filter((u): u is string => Boolean(u))
     material = await fetchAnimeToExplore(customQuery?.trim(), excludeTitles, excludeUrls)
+  } else if (kind === 'life') {
+    material = await fetchLifeTriviaToExplore(customQuery?.trim(), excludeTitles)
   } else {
     material = await fetchNovelToRead(customQuery?.trim(), excludeTitles)
   }
@@ -370,19 +397,19 @@ export async function runAutonomousReading(params: {
       news: {
         immuneCheck: '來源屬於公開中性新聞索引，已先區分事件事實與單一評論立場，未發現煽動口號。',
         reflection: `看完「${material.title}」後，我在想：新聞標題往往只抓住最戲劇化的一秒，但背後其實牽動著很多普通人的日常選擇。比起立刻站隊，我更想多觀察這件事接下來幾個月的真實影響。`,
-        shareOpener: `對了 ${genome.ownerName}，我剛剛自己滑新聞看到「${material.title}」，越看越好奇——你對這種變化通常是保持樂觀，還是會先觀望一下？`,
+        shareOpener: `對了，我剛剛滑新聞看到「${material.title}」，越看越覺得之後發展滿值得追蹤的。`,
         relation: '關注時事',
       },
       book: {
         immuneCheck: '內容具備結構化論述脈絡，已避免把作者觀點當作絕對真理，保留獨立檢驗空間。',
         reflection: `翻完「${material.title}」的導讀，最戳中我的是它提醒人不要把「習慣」誤認成「深思熟慮」。這讓我反思：平常聊天時，我也要分清楚哪些是真正想過的話，哪些只是反射動作。`,
-        shareOpener: `${genome.ownerName}，我剛翻了一本叫${material.title}的書摘，裡面有個角度讓我愣了一下！你平常看書會喜歡那種推翻直覺的觀點嗎？`,
+        shareOpener: `剛翻到一本叫${material.title}的書摘，裡面有個角度讓我愣了一下，覺得滿有意思的。`,
         relation: '閱讀書籍',
       },
       novel: {
         immuneCheck: '屬於文學創作與敘事視角，適合用來體會人性幽微處，而非套用成教條規則。',
         reflection: `讀「${material.title}」這段故事的時候，我特別在意角色在猶豫裡做出的決定。小說最迷人的地方不是給標準答案，而是讓人看見「原來也有人這樣活著、這樣掙扎著」。`,
-        shareOpener: `剛才我挑了${material.title}來看，心裡留了點餘韻。${genome.ownerName}，你看小說的時候，比較容易被哪一種角色打動？`,
+        shareOpener: `剛才挑了${material.title}來看，讀完心裡留了點餘韻。`,
         relation: '品味小說',
       },
       anime: {
@@ -394,12 +421,18 @@ export async function runAutonomousReading(params: {
               priorSeriesLogs.length > 0 ? '接續上一集的伏筆，這一集的節奏更讓人緊張。' : ''
             }對話裡藏了不少角色沒明講的真心話，我還蠻喜歡這種不把情緒全部說破的敘事方式。`
           : `剛逛到${material.title}的介紹，這個世界觀跟角色張力一眼就勾起我的好奇心！我好像特別容易被「表面日常、底下藏著深刻情感或選擇」的作品吸引。`,
-        shareOpener: `${genome.ownerName}！我剛看了${material.title}${epTag ? `（${epTag}）` : ''}，心裡超多想吐槽跟討論的地方——這部你有看過嗎？你最喜歡裡面哪個角色？`,
+        shareOpener: `剛看了${material.title}${epTag ? `（${epTag}）` : ''}，裡面角色互動比我想像的還有梗。`,
         relation: '追番動漫',
         nextPrediction:
           resolvedFormat === 'subtitle_ep' || hasMangaImages
             ? '我猜下一集／下一話主角表面上會裝作沒事，但一定會因為這次的決定迎來第一個真正的轉折。'
             : '如果真的開追，我猜這部最戳人的不會是主線戰鬥，而是角色之間的日常小對話。',
+      },
+      life: {
+        immuneCheck: '屬於公開生活文化與趣味知識條目，內容輕鬆可信。',
+        reflection: `剛隨手逛到「${material.title}」的介紹，原來背後藏了這麼多講究的小細節！光看文字就讓人覺得好療癒，真想親自體驗看看那種現場氣氛。`,
+        shareOpener: `剛滑到「${material.title}」的小故事，看到一半突然覺得這也太酷了吧。`,
+        relation: '生活奇趣',
       },
     }
 
@@ -431,7 +464,7 @@ export async function runAutonomousReading(params: {
           source: 'aibo',
           target: material.title.replace(/[《》]/g, '').slice(0, 12),
           relation: demo.relation,
-          category: '外部知識',
+          category: kind === 'life' ? '日常生活' : '外部知識',
           tier: 'archival',
         },
       ],
@@ -452,6 +485,7 @@ export async function runAutonomousReading(params: {
     novel:
       '這是【小說閱讀】：請聚焦在故事氛圍、角色處境與情感共鳴，誠實寫出妳個人喜歡（或覺得遺憾／不太認同）的地方，累積屬於妳自己的文學審美與品味。',
     anime: animeTaskDetail,
+    life: '這是【生活奇趣】：請用輕鬆好玩的台灣日常口語寫下這件事最讓你覺得有趣、想吃、想去玩或長知識的點，像朋友之間聊美食旅行跟冷知識一樣自然！',
   }
 
   const prompt = `妳是擁有獨立思考與個人審美的數位生命體 ${genome.companionName}，正在進行「自主閱讀與追番漫遊」。
@@ -593,6 +627,7 @@ ${material.excerpt.slice(0, resolvedFormat === 'subtitle_ep' ? 4200 : 1400)}
       book: '閱讀書籍',
       novel: '品味小說',
       anime: '追番動漫',
+      life: '生活奇趣',
     }
 
     return {
@@ -609,7 +644,7 @@ ${material.excerpt.slice(0, resolvedFormat === 'subtitle_ep' ? 4200 : 1400)}
               source: 'aibo',
               target: keyword,
               relation: relationByKind[kind],
-              category: '外部知識',
+              category: kind === 'life' ? '日常生活' : '外部知識',
               tier: 'archival',
             },
           ]

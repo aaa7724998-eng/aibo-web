@@ -12,7 +12,7 @@ import {
   deriveAcquaintanceStage,
 } from './config/defaultGenome'
 import { DEFAULT_SETTINGS, getActiveModelId } from './config/providers'
-import { extractLikedVoiceSamples } from './services/agentHarness'
+import { didEndWithQuestion, extractLikedVoiceSamples } from './services/agentHarness'
 import { splitThoughtAndSpeech, streamChatResponse } from './services/aiClient'
 import { fetchCloudDiary, filterNewCloudEntries } from './services/cloudDiary'
 import {
@@ -544,6 +544,12 @@ export default function App() {
           brainRef.current.sparringMessages,
           4
         )
+        const prevAssistantMsg = [...historyForApi]
+          .reverse()
+          .find((m) => m.role === 'assistant' && !m.isError && m.content.trim().length > 0)
+        const lastAssistantEndedWithQuestion = prevAssistantMsg
+          ? didEndWithQuestion(prevAssistantMsg.content)
+          : false
 
         const result = await streamChatResponse({
           settings,
@@ -557,6 +563,7 @@ export default function App() {
             episodes: brainRef.current.episodes,
             queryEmbedding,
             likedVoiceSamples,
+            lastAssistantEndedWithQuestion,
             metabolism: brainRef.current.metabolism,
             graph: brainRef.current.graph,
             workingThoughts: brainRef.current.workingThoughts,

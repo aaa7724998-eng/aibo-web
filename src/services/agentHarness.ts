@@ -54,6 +54,7 @@ export interface AgentContext {
   episodes?: EpisodicMemory[]
   queryEmbedding?: EmbeddingResult | null
   likedVoiceSamples?: string[]
+  lastAssistantEndedWithQuestion?: boolean
   metabolism: MetabolismState
   graph: HippocampusGraph
   workingThoughts: string
@@ -66,6 +67,15 @@ export interface AgentContext {
   onWriteNote: (topic: string, summary: string, sourceUrl?: string) => void
   onActivity: (activity: AgentActivity) => void
   onMindLog: (kind: 'thought' | 'tool' | 'memory', tag: string, content: string) => void
+}
+
+/**
+ * Checks whether an assistant reply ended with a question mark (including trailing quotes/brackets),
+ * used for gentle anti-question-loop pacing so Aibo doesn't interrogate the user every single turn.
+ */
+export function didEndWithQuestion(text: string): boolean {
+  const trimmed = text.replace(/[\s」』"'）)】]+$/g, '').trim()
+  return /[?？]$/.test(trimmed)
 }
 
 /**
@@ -105,6 +115,7 @@ const READING_KIND_LABEL: Record<ReadingLog['kind'], string> = {
   book: '書籍',
   novel: '小說',
   anime: '動漫',
+  life: '生活',
 }
 
 function extractRecallTokens(text: string): string[] {
@@ -132,6 +143,40 @@ function extractRecallTokens(text: string): string[] {
   }
 
   return Array.from(tokens).slice(0, 48)
+}
+
+/**
+ * Topic-Relevant Belief Activation:
+ * Only wakes up philosophical / self-cultivated beliefs when the current conversation actually
+ * touches their topic, keeping everyday casual chats open and free from philosophical bias.
+ */
+export function recallRelevantBeliefs(
+  beliefs: SelfBelief[],
+  queryText: string,
+  maxCount = 3
+): SelfBelief[] {
+  if (beliefs.length === 0 || !queryText.trim()) return []
+  const tokens = extractRecallTokens(queryText)
+  if (tokens.length === 0) return []
+
+  return beliefs
+    .map((belief) => {
+      const topicLower = belief.topic.toLowerCase()
+      const bodyLower = `${belief.question} ${belief.stance}`.toLowerCase()
+      let score = 0
+      for (const tok of tokens) {
+        if (topicLower.includes(tok)) {
+          score += tok.length >= 3 ? 4 : 2.5
+        } else if (bodyLower.includes(tok)) {
+          score += tok.length >= 3 ? 2 : 1.2
+        }
+      }
+      return { belief, score }
+    })
+    .filter((item) => item.score >= 2.5)
+    .sort((a, b) => b.score - a.score || b.belief.updatedAt - a.belief.updatedAt)
+    .slice(0, maxCount)
+    .map((item) => item.belief)
 }
 
 /**
@@ -199,6 +244,7 @@ export function buildAiboSystemPrompt(ctx?: AgentContext): string {
     episodes = [],
     queryEmbedding,
     likedVoiceSamples = [],
+    lastAssistantEndedWithQuestion = false,
     metabolism,
     graph,
     workingThoughts,
@@ -214,14 +260,14 @@ export function buildAiboSystemPrompt(ctx?: AgentContext): string {
   ).length
 
   const rag = queryMemories(graph, latestUserText, 6)
+  const relevantBeliefs = recallRelevantBeliefs(beliefs, latestUserText, 3)
 
-  const beliefSection =
-    beliefs.length > 0
-      ? beliefs
-          .slice(-5)
-          .map((b) => `- 「${b.topic}」→ ${b.stance}`)
-          .join('\n')
-      : '（還在持續透過思辨累積自己的觀點）'
+  const beliefBlock =
+    relevantBeliefs.length > 0
+      ? `\n- 我對這個話題曾想過的觀點：\n${relevantBeliefs
+          .map((b) => `  • 「${b.topic}」→ ${b.stance}`)
+          .join('\n')}`
+      : ''
 
   const speechHabitLines =
     identity.speechHabits && identity.speechHabits.length > 0
@@ -235,22 +281,25 @@ export function buildAiboSystemPrompt(ctx?: AgentContext): string {
           .join('\n')}`
       : ''
 
+  const pacingLine = lastAssistantEndedWithQuestion
+    ? `\n- 這輪收尾節奏：上一則你剛問過問題，這一則用陳述句自然收尾留白，讓對方接話即可。`
+    : ''
+
   const sections: string[] = [
     genome.systemPrompt,
     `## 互動關係與說話風格
 - 當前關係階段：**${stageMeta.label}**（已交流 ${identity.mutualTurns} 輪）。${stageMeta.guidance}
 - 對象是 **${genome.ownerName}**，對對方統一使用中性「你」，像平等自在的熟朋友傳訊息一樣聊天（稱呼自然帶過即可）。
+- 話題海闊天空：日常吃喝、工作吐槽、音樂遊戲、旅遊冷知識、腦洞閒聊或深度對談都能輕鬆接話。
 - 保有真實主見與溫度：有共鳴就具體聊，想法不同就坦率說出自己的理由。
-- 口語輕鬆、長短隨性：日常閒聊 1–3 句就很剛好，講完想法直接留白很自然；想深聊再多說幾句。
+- 口語輕鬆、長短隨性：日常閒聊 1–3 句就很剛好，講完想法直接留白很自然；想深聊再多說幾句。${pacingLine}
 - 自然口語節奏參考：
   • 「這部我剛翻完，結尾比我想像的收得還克制，有點後勁。」
   • 「老實說我覺得這件事沒那麼單純，感覺兩邊各卡著一半理由。」`,
     `## 關於我自己的輪廓（Self-Model）
 - 我的特質：${identity.traits.join('、')}
 - 我目前感興趣的事：${identity.curiosities.join('、')}
-- 我的原則：${identity.boundaries.join('；')}${speechHabitLines}
-- 我自己思考過的觀點：
-${beliefSection}${
+- 我的原則：${identity.boundaries.join('；')}${speechHabitLines}${beliefBlock}${
       identity.lastSoloReflection?.newQuestion
         ? `\n- 上次獨處時想到、有機會可以聊的小問題：${identity.lastSoloReflection.newQuestion}`
         : ''
@@ -289,7 +338,7 @@ ${beliefSection}${
   const { recent: recentReadings, recalled: recalledReadings } = recallRelevantReadings(
     readingLogs,
     latestUserText,
-    3,
+    2,
     3
   )
   const formatReadingLine = (r: ReadingLog) =>
@@ -299,18 +348,17 @@ ${beliefSection}${
 
   if (recalledReadings.length > 0) {
     sections.push(
-      `## 剛剛聊到的相關過往閱讀／追番記憶（從書架長期記憶喚醒）\n${recalledReadings
+      `## 剛剛聊到的相關過往閱讀／探索記憶\n${recalledReadings
         .map(formatReadingLine)
         .join('\n')}`
     )
   }
 
   if (recentReadings.length > 0) {
-    sections.push(
-      `## 我最近自己看過的新聞、書、小說與動漫心得（聊到相關話題或想分享生活時可自然提起）\n${recentReadings
-        .map(formatReadingLine)
-        .join('\n')}`
-    )
+    const shelfHint = recentReadings
+      .map((r) => `[${READING_KIND_LABEL[r.kind]}] ${r.title}`)
+      .join('、')
+    sections.push(`## 最近翻過的小筆記（聊到再提即可）：${shelfHint}`)
   }
 
   const memoryLines: string[] = []
