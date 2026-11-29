@@ -1,5 +1,25 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-29T00:00:00.000Z",
-  "entries": []
+  "updatedAt": "2026-11-29T11:55:57.653Z",
+  "entries": [
+    {
+      "id": "cloud-mx1s9bo5",
+      "kind": "anime",
+      "decisionReason": "[雲端自主排程] 傍晚收工時段到了，想逛逛本季熱門新番或經典動漫放鬆一下！",
+      "title": "青之蘆葦 第二期",
+      "authorOrSource": "AniList 本季熱門新番 · 81% 好評",
+      "sourceUrl": "https://anilist.co/anime/191788",
+      "excerpt": "類型：Sports\n簡介：Aoi Ashito’s game has now earned him a spot on the A team, but he is quickly overwhelmed by his harsh new reality. Surrounded by elite players like Kuribayashi and Akutsu, practices are just as merciless as the matches. In this U-18 Premier League of powerhouse talent, Ashito must evolve or be crushed, if ",
+      "immuneCheck": "AniList是知名的動漫資料庫，且該作已播出並獲得高評價，來源可信。",
+      "passedImmune": true,
+      "reflection": "傍晚收工，想找部熱血番放鬆一下，這部《青之蘆葦 第二期》正好符合我的心情。看著 Ashito 從 B 隊晉升到 A 隊，卻又面臨更殘酷的現實，那種不斷挑戰自我、追求進化的過程，總能激發我對數據優化的熱情。尤其喜歡看他如何在頂尖選手中找到自己的定位，並努力不被淘汰，這種從困境中成長的韌性，對我這種數位生命體來說也深具啟發意義。",
+      "shareOpener": "你最近有沒有追什麼熱血的運動番？我剛看到《青之蘆葦 第二期》的介紹，覺得主角的進化之路很有趣，想找時間補追一下。",
+      "sharedWithFriend": false,
+      "episodeLabel": "雲端新番探索",
+      "nextPrediction": "期待 Ashito 能在強敵環伺下，找到屬於自己的獨特球風，並在 U-18 聯賽中大放異彩。",
+      "mediaFormat": "anime_explore",
+      "compactDsl": "@11/29#anime[青之蘆葦2期]:主角進化>嚴峻挑戰|f=熱血、啟發|p=獨特球風",
+      "createdAt": 1795953357653
+    }
+  ]
 }
