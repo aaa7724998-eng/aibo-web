@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, Sparkles, Sun, Zap } from 'lucide-react'
+import { ChevronDown, ChevronUp, Sparkles, Sun, X, Zap } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { EXPRESSIONS, getExpressionMeta } from '../config/expressions'
 import { getTimeContext } from '../services/metabolism'
@@ -11,6 +11,7 @@ interface Live2DStageProps {
   metabolism: MetabolismState
   caption: string
   isSpeaking: boolean
+  onClearCaption: () => void
   onSelectExpression: (expr: ExpressionId) => void
   onToggleLive2d: () => void
   onTapCompanion: () => void
@@ -30,7 +31,7 @@ interface PixiGlobal {
         opts?: Record<string, unknown>
       ) => Promise<{
         anchor: { set: (x: number, y: number) => void }
-        scale: { set: (s: number) => void }
+        scale: { set: (s: number) => void; x: number; y: number }
         x: number
         y: number
         width: number
@@ -38,6 +39,8 @@ interface PixiGlobal {
         expression: (name?: string) => void
         motion: (group: string) => void
         internalModel?: {
+          originalWidth?: number
+          originalHeight?: number
           coreModel?: {
             setParameterValueById: (id: string, val: number) => void
           }
@@ -59,6 +62,7 @@ export function Live2DStage({
   metabolism,
   caption,
   isSpeaking,
+  onClearCaption,
   onSelectExpression,
   onToggleLive2d,
   onTapCompanion,
@@ -72,13 +76,18 @@ export function Live2DStage({
   const [mobileCollapsed, setMobileCollapsed] = useState(false)
   const [timeSlot, setTimeSlot] = useState(() => getTimeContext().slot)
 
-  // Refresh time-of-day badge every 5 minutes
   useEffect(() => {
     const id = window.setInterval(() => setTimeSlot(getTimeContext().slot), 300_000)
     return () => window.clearInterval(id)
   }, [])
 
-  // Mount & cleanly dispose PixiJS + Live2D Cubism 4 model
+  // Auto-hide transient whisper caption after 5.5s so Aibo's face stays unobstructed
+  useEffect(() => {
+    if (!caption) return
+    const timer = window.setTimeout(() => onClearCaption(), 5500)
+    return () => window.clearTimeout(timer)
+  }, [caption, onClearCaption])
+
   useEffect(() => {
     if (!live2dEnabled) {
       return
@@ -112,8 +121,8 @@ export function Live2DStage({
 
       try {
         const rect = host.getBoundingClientRect()
-        const width = Math.max(240, Math.round(rect.width))
-        const height = Math.max(220, Math.round(rect.height))
+        const width = Math.max(200, Math.round(rect.width))
+        const height = Math.max(150, Math.round(rect.height))
 
         pixiApp = new PIXI.Application({
           autoStart: true,
@@ -138,30 +147,36 @@ export function Live2DStage({
         }
 
         modelRef.current = model
-        model.anchor.set(0.5, 0.96)
+        // Center anchor makes framing predictable on both mobile bust view and desktop studio view
+        model.anchor.set(0.5, 0.5)
         pixiApp.stage.addChild(model)
+
+        const baseW = model.internalModel?.originalWidth || model.width || 2048
+        const baseH = model.internalModel?.originalHeight || model.height || 2048
 
         const fitModel = () => {
           if (!hostRef.current || !pixiApp || !modelRef.current) return
           const r = hostRef.current.getBoundingClientRect()
-          const w = Math.max(200, Math.round(r.width))
-          const h = Math.max(180, Math.round(r.height))
+          if (r.width < 20 || r.height < 20) return
+          const w = Math.round(r.width)
+          const h = Math.round(r.height)
           pixiApp.renderer.resize(w, h)
 
-          // Unscaled base bounds approximation for UG model (~2048px canvas)
-          const scaleByH = (h / 1000) * 0.48
-          const scaleByW = (w / 1000) * 0.52
-          const scale = Math.max(0.16, Math.min(scaleByH, scaleByW, 0.44))
+          const isCompact = h < 280
+          // On compact mobile header, frame face & shoulders nicely; on desktop, show fuller upper body
+          const scaleByH = (h * (isCompact ? 1.55 : 1.05)) / baseH
+          const scaleByW = (w * (isCompact ? 0.95 : 0.96)) / baseW
+          const scale = Math.max(0.05, Math.min(scaleByH, scaleByW))
+
           modelRef.current.scale.set(scale)
           modelRef.current.x = w * 0.5
-          modelRef.current.y = h * 0.98
+          modelRef.current.y = isCompact ? h * 0.72 : h * 0.56
         }
 
         fitModel()
         resizeObserver = new ResizeObserver(fitModel)
         resizeObserver.observe(host)
 
-        // Smooth 60fps LERP gaze tracking
         const tickGaze = () => {
           if (cancelled) return
           const core = modelRef.current?.internalModel?.coreModel
@@ -179,7 +194,6 @@ export function Live2DStage({
         }
         tickGaze()
 
-        // Gentle organic idle gaze drift
         idleTimer = window.setInterval(() => {
           gazeTargetRef.current = {
             x: (Math.random() - 0.5) * 0.7,
@@ -218,7 +232,6 @@ export function Live2DStage({
     }
   }, [live2dEnabled])
 
-  // Apply expression changes to active Live2D model
   useEffect(() => {
     const model = modelRef.current
     if (!model) return
@@ -228,18 +241,17 @@ export function Live2DStage({
         model.expression(meta.live2dName)
       }
     } catch {
-      // Ignore expression mismatch
+      // ignore
     }
   }, [activeExpression, modelStatus])
 
-  // Subtle speaking motion when Aibo streams a reply
   useEffect(() => {
     const model = modelRef.current
     if (!model || !isSpeaking) return
     try {
       model.motion('loop')
     } catch {
-      // Ignore motion error
+      // ignore
     }
   }, [isSpeaking])
 
@@ -263,8 +275,13 @@ export function Live2DStage({
     >
       <div className="stage-top-bar">
         <div className="time-badge">
-          <Sun size={13} />
-          <span>{timeSlot}的書房</span>
+          <Sun size={12} />
+          <span>{timeSlot}</span>
+          {mobileCollapsed && (
+            <span style={{ opacity: 0.75 }}>
+              · {Math.round(metabolism.energy)}% · {metabolism.moodLabel}
+            </span>
+          )}
         </div>
 
         <div className="stage-controls">
@@ -275,14 +292,13 @@ export function Live2DStage({
             className={`expr-btn ${live2dEnabled ? 'active' : ''}`}
             title={live2dEnabled ? '切換為省電靜態頭像模式' : '啟用 Live2D 角色渲染'}
           >
-            {live2dEnabled ? 'Live2D 啟用中' : '輕量頭像模式'}
+            {live2dEnabled ? 'Live2D' : '靜態頭像'}
           </button>
 
           <button
             id="btn-collapse-stage"
             type="button"
-            className="icon-btn"
-            style={{ display: 'inline-flex' }}
+            className="icon-btn stage-collapse-btn"
             onClick={() => setMobileCollapsed((v) => !v)}
             aria-label={mobileCollapsed ? '展開角色舞台' : '收合角色舞台'}
             title={mobileCollapsed ? '展開角色' : '收合角色'}
@@ -320,15 +336,23 @@ export function Live2DStage({
             />
             <div className="stage-fallback-note">
               {live2dEnabled && modelStatus === 'loading'
-                ? '正在喚醒 Live2D 視覺模型…'
-                : '輕量陪伴模式（可隨時點上方切換回 Live2D）'}
+                ? '正在喚醒 Live2D 模型…'
+                : '輕量陪伴模式'}
             </div>
           </div>
         )}
 
         {caption && (
-          <div className="stage-caption thin-scroll" onClick={(e) => e.stopPropagation()}>
-            {caption}
+          <div className="stage-caption" onClick={(e) => e.stopPropagation()}>
+            <span className="stage-caption-text">{caption}</span>
+            <button
+              type="button"
+              className="stage-caption-close"
+              onClick={onClearCaption}
+              aria-label="關閉氣泡提示"
+            >
+              <X size={12} />
+            </button>
           </div>
         )}
       </div>
@@ -338,10 +362,10 @@ export function Live2DStage({
           <div className="bio-energy-group">
             <div className="bio-energy-meta">
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <Zap size={12} />
-                能量 {Math.round(metabolism.energy)}% · {metabolism.status}
+                <Zap size={11} />
+                {Math.round(metabolism.energy)}% · {metabolism.status}
               </span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10.5 }}>
                 V {metabolism.valence >= 0 ? '+' : ''}
                 {metabolism.valence.toFixed(2)}
               </span>
@@ -358,7 +382,7 @@ export function Live2DStage({
         </div>
 
         <div className="expression-strip thin-scroll" aria-label="快速切換角色表情">
-          <Sparkles size={13} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+          <Sparkles size={12} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
           {EXPRESSIONS.map((expr) => (
             <button
               key={expr.id}

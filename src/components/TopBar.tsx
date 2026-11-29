@@ -42,7 +42,7 @@ export function TopBar({
           alt={companionName}
           className="brand-avatar"
         />
-        <div style={{ minWidth: 0 }}>
+        <div className="brand-text">
           <h1 className="brand-title">{companionName} Web</h1>
           <div className="brand-subtitle">溫潤陪伴書房 · DNA v{dnaVersion}</div>
         </div>
@@ -57,9 +57,7 @@ export function TopBar({
           aria-label="開啟模型與 API 設定"
         >
           <span className={`status-dot ${isDemo ? 'demo' : 'connected'}`} />
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {modelLabel}
-          </span>
+          <span className="model-chip-label">{modelLabel}</span>
           {isDemo && <span className="chip-tag">體驗</span>}
         </button>
       </div>

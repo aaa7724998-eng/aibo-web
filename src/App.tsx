@@ -245,7 +245,6 @@ export default function App() {
           onChunk: (delta) => {
             rawAccumulated += delta
             const { thought, speech } = splitThoughtAndSpeech(rawAccumulated)
-            setCaption(speech.slice(0, 140))
             setBrain((prev) => ({
               ...prev,
               messages: prev.messages.map((m) =>
@@ -269,7 +268,6 @@ export default function App() {
           finalSpeech
         )
 
-        setCaption(finalSpeech.slice(0, 160))
         setBrain((prev) => ({
           ...prev,
           metabolism: nextMetabolism,
@@ -487,6 +485,7 @@ export default function App() {
           metabolism={brain.metabolism}
           caption={caption}
           isSpeaking={isStreaming}
+          onClearCaption={() => setCaption('')}
           onSelectExpression={setActiveExpression}
           onToggleLive2d={() =>
             setSettings((prev) => ({ ...prev, live2dEnabled: !prev.live2dEnabled }))

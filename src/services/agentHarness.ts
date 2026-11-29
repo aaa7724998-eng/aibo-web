@@ -69,7 +69,7 @@ export function buildAiboSystemPrompt(ctx?: AgentContext): string {
     `## 思考與回覆指引
 - 內心共鳴原則：${genome.thoughtPrompt}
 - 偏好的回覆篇幅：${genome.wordCountPreference}（視情境彈性調整，自然為主）
-- 若想記錄簡短內心獨白，可在回覆最開頭用 [THOUGHT] ... [/THOUGHT] 包裹 1-2 句內心想法（系統會收納在心靈監視與折疊區，不干擾主氣泡）。`,
+- 若想記錄 1 句簡短內心獨白，請務必成對包裹為 [THOUGHT]獨白內容[/THOUGHT] 並換兩行後再寫正式回覆；若不確定是否會漏掉結尾標籤，請直接輸出自然對話即可，切勿只寫 [THOUGHT] 卻未閉合。`,
     `## 當下環境與生理狀態
 - 時間感知：${timeInfo.full}
 - 生理能量：${Math.round(metabolism.energy)}%（${metabolism.status}）

@@ -807,13 +807,31 @@ export async function testProviderConnection(
 
 /**
  * Separates optional leading `[THOUGHT] ... [/THOUGHT]` from visible speech.
+ * Also safely handles unclosed `[THOUGHT]` tags from lightweight models so raw tags never leak.
  */
 export function splitThoughtAndSpeech(raw: string): { thought: string; speech: string } {
-  const match = raw.match(/\[THOUGHT\]([\s\S]*?)\[\/THOUGHT\]/i)
-  if (!match) {
-    return { thought: '', speech: raw.trim() }
+  const closedMatch = raw.match(/\[THOUGHT\]([\s\S]*?)\[\/THOUGHT\]/i)
+  if (closedMatch) {
+    const thought = closedMatch[1].trim()
+    const speech = raw.replace(/\[THOUGHT\][\s\S]*?\[\/THOUGHT\]/gi, '').trim()
+    return { thought, speech }
   }
-  const thought = match[1].trim()
-  const speech = raw.replace(/\[THOUGHT\][\s\S]*?\[\/THOUGHT\]/gi, '').trim()
-  return { thought, speech }
+
+  // Handle streaming or unclosed leading `[THOUGHT]` tag
+  const openOnly = raw.match(/^\s*\[THOUGHT\]\s*([\s\S]*)$/i)
+  if (openOnly) {
+    const rest = openOnly[1]
+    // If model wrote a blank line separating thought from reply, split there
+    const paraBreak = rest.indexOf('\n\n')
+    if (paraBreak !== -1) {
+      return {
+        thought: rest.slice(0, paraBreak).trim(),
+        speech: rest.slice(paraBreak + 2).trim(),
+      }
+    }
+    // Otherwise strip the raw tag so it never renders ugly "[THOUGHT]" in chat
+    return { thought: '', speech: rest.trim() }
+  }
+
+  return { thought: '', speech: raw.replace(/\[\/?THOUGHT\]/gi, '').trim() }
 }

@@ -11,13 +11,13 @@
 
 /* Top Navigation Bar */
 .topbar {
-  height: var(--topbar-height);
-  padding: 0 16px;
-  padding-top: env(safe-area-inset-top, 0px);
+  min-height: var(--topbar-height);
+  padding: 6px 14px;
+  padding-top: calc(6px + env(safe-area-inset-top, 0px));
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   border-bottom: 1px solid var(--border-hairline);
   background-color: var(--bg-surface);
   flex-shrink: 0;
@@ -27,22 +27,27 @@
 .brand-group {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
+  flex-shrink: 0;
+}
+
+.brand-text {
   min-width: 0;
 }
 
 .brand-avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
   object-fit: cover;
   border: 1px solid var(--border-hairline);
   background-color: var(--bg-subtle);
+  flex-shrink: 0;
 }
 
 .brand-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--text-primary);
@@ -60,23 +65,32 @@
 .topbar-center {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .model-chip {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 12px;
+  gap: 6px;
+  padding: 5px 11px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-hairline);
   background-color: var(--bg-elevated);
   box-shadow: var(--shadow-xs);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--text-primary);
-  max-width: 240px;
+  max-width: 100%;
+  min-width: 0;
   transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.model-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .model-chip:hover {
@@ -106,12 +120,14 @@
   border-radius: 6px;
   background-color: var(--bg-subtle);
   color: var(--text-secondary);
+  flex-shrink: 0;
 }
 
 .topbar-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
+  flex-shrink: 0;
 }
 
 .topbar-nav-btn {
@@ -255,25 +271,51 @@
   max-width: 240px;
 }
 
-/* Floating Speech Caption */
+/* Compact Dismissible Whisper Pill */
 .stage-caption {
   position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 12px;
+  left: 12px;
+  right: 12px;
+  bottom: 8px;
   z-index: 5;
-  padding: 11px 14px;
-  border-radius: var(--radius-lg);
-  background-color: color-mix(in srgb, var(--bg-elevated) 90%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: var(--radius-md);
+  background-color: color-mix(in srgb, var(--bg-elevated) 92%, transparent);
   backdrop-filter: blur(12px);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--shadow-sm);
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: 12px;
+  line-height: 1.4;
   color: var(--text-primary);
-  animation: riseIn 220ms ease;
-  max-height: 112px;
-  overflow-y: auto;
+  animation: riseIn 200ms ease;
+}
+
+.stage-caption-text {
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.stage-caption-close {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+
+.stage-caption-close:hover {
+  background-color: var(--bg-subtle);
+  color: var(--text-primary);
 }
 
 /* Stage Footer — Biometric Physiology & Expression Strip */
@@ -733,25 +775,34 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   margin-top: 7px;
   padding: 0 4px;
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--text-muted);
+}
+
+.composer-footer-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .composer-footer-links {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .footer-link-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .footer-link-btn:hover {
@@ -984,6 +1035,10 @@
   display: block;
 }
 
+.stage-collapse-btn {
+  display: none;
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 960px) {
   .studio-workspace {
@@ -991,15 +1046,21 @@
     grid-template-rows: auto 1fr;
   }
 
+  .stage-collapse-btn {
+    display: inline-flex;
+    width: 30px;
+    height: 30px;
+  }
+
   .stage-panel {
     border-right: none;
     border-bottom: 1px solid var(--border-hairline);
-    height: 250px;
+    height: 292px;
     transition: height 220ms ease;
   }
 
   .stage-panel.collapsed {
-    height: 54px;
+    height: 46px;
   }
 
   .stage-panel.collapsed .stage-canvas-wrap,
@@ -1008,13 +1069,42 @@
     display: none;
   }
 
+  .stage-top-bar {
+    padding: 8px 12px 4px;
+  }
+
+  .stage-footer {
+    padding: 7px 12px 9px;
+    gap: 7px;
+  }
+
+  .bio-strip {
+    gap: 8px;
+  }
+
+  .mood-tag {
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+
+  .expr-btn {
+    padding: 3px 9px;
+    font-size: 11px;
+  }
+
+  .stage-fallback-portrait {
+    width: 108px;
+    height: 108px;
+    border-radius: 26px;
+  }
+
   .chat-scroll {
-    padding: 16px 14px 12px;
+    padding: 14px 12px 10px;
   }
 
   .composer-wrap {
-    padding: 10px 14px 12px;
-    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    padding: 8px 12px 10px;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   }
 
   .starter-grid {
@@ -1037,5 +1127,47 @@
   .modal-card {
     border-radius: 22px 22px 0 0;
     max-height: 92dvh;
+  }
+}
+
+@media (max-width: 600px) {
+  .topbar {
+    padding: 6px 10px;
+    padding-top: calc(6px + env(safe-area-inset-top, 0px));
+    gap: 6px;
+  }
+
+  .brand-text {
+    display: none;
+  }
+
+  .brand-avatar {
+    width: 28px;
+    height: 28px;
+  }
+
+  .topbar-center {
+    justify-content: flex-start;
+  }
+
+  .model-chip {
+    padding: 4px 9px;
+    font-size: 11.5px;
+    gap: 5px;
+  }
+
+  .topbar-nav-btn {
+    height: 32px;
+    padding: 0 7px;
+    gap: 4px;
+  }
+
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .msg-bubble-aibo {
+    padding: 12px 13px;
   }
 }

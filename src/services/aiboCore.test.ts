@@ -92,10 +92,18 @@ describe('Metabolism, Thought Parsing & RLHF Export', () => {
     expect(recovered.energy).toBeGreaterThan(after.energy)
   })
 
-  it('splits [THOUGHT] blocks cleanly and exports rated Alpaca dataset', () => {
+  it('splits [THOUGHT] blocks cleanly and handles unclosed [THOUGHT] tags safely', () => {
     const parsed = splitThoughtAndSpeech('[THOUGHT] 先接住情緒 [/THOUGHT]\n辛苦你囉！')
     expect(parsed.thought).toBe('先接住情緒')
     expect(parsed.speech).toBe('辛苦你囉！')
+
+    const unclosed = splitThoughtAndSpeech('[THOUGHT] 看到主人好開心\n\n早安呀，cris！')
+    expect(unclosed.thought).toBe('看到主人好開心')
+    expect(unclosed.speech).toBe('早安呀，cris！')
+
+    const singleParaUnclosed = splitThoughtAndSpeech('[THOUGHT] 早安呀，cris！')
+    expect(singleParaUnclosed.speech).toBe('早安呀，cris！')
+    expect(singleParaUnclosed.speech).not.toContain('[THOUGHT]')
 
     const dataset = exportAlpacaRlhfDataset(
       [

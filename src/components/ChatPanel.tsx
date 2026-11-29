@@ -506,10 +506,10 @@ export function ChatPanel({
           </div>
 
           <div className="composer-footer">
-            <span>
-              {isDemo ? `體驗模式 · ${activeModelLabel}` : `${activeModelLabel}`}
+            <span className="composer-footer-meta">
+              {isDemo ? `體驗 · ${activeModelLabel}` : activeModelLabel}
               {!isDemo && activeUsage
-                ? ` · 今日 ${activeUsage.requests}${refRpd ? `/${refRpd}` : '次'}`
+                ? ` · ${activeUsage.requests}${refRpd ? `/${refRpd}` : '次'}`
                 : ''}
             </span>
 
@@ -522,12 +522,12 @@ export function ChatPanel({
                   onClick={onClearChat}
                 >
                   <Trash2 size={12} />
-                  <span>清空畫面對話</span>
+                  <span>清空</span>
                 </button>
               )}
               <button type="button" className="footer-link-btn" onClick={onOpenMind}>
                 <Brain size={12} />
-                <span>海馬體與意識流</span>
+                <span>海馬體</span>
               </button>
             </div>
           </div>
