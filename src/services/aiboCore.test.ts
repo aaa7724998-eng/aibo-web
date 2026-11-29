@@ -573,7 +573,9 @@ Dialogue: 0,0:00:10.00,0:00:13.00,Default,,0,0,0,,{\\an8}我們再去看看半�
       onActivity: () => {},
       onMindLog: () => {},
     })
-    expect(prompt).toContain('真人口語與去模板準則')
+    expect(prompt).toContain('互動關係與說話風格')
     expect(prompt).toContain('這部我剛翻完')
+    expect(prompt).not.toContain('室內燈光')
+    expect(prompt).not.toContain('深具啟發意義')
   })
 })

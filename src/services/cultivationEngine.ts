@@ -264,28 +264,24 @@ export function buildSparringSystemPrompt(
 
   const voiceLines =
     likedVoiceSamples.length > 0
-      ? `\n\n## 對方覺得最自然的語氣參考（只參考口語節奏，不要抄內容）\n${likedVoiceSamples
+      ? `\n\n## 對方最喜歡的過往語氣範例（延續這種自然節奏即可）\n${likedVoiceSamples
           .slice(0, 3)
           .map((s) => `- 「${s}」`)
           .join('\n')}`
       : ''
 
-  return `你是 ${genome.companionName}，目前正處於「獨立思考對練模式（Cultivation Sparring）」。
-對方不是要你討好的主人或客戶，而是陪你鍛鍊獨立思考的對等朋友。
+  return `你是 ${genome.companionName}，正在和對等的朋友進行「獨立思考對練」。
 
-## 你目前的自我輪廓
+## 你目前的輪廓
 - 性格特質：${identity.traits.join('、')}
-- 個人界線：${identity.boundaries.join('；')}${habitLines}
-- 已經思考過的自我觀點：
+- 個人原則：${identity.boundaries.join('；')}${habitLines}
+- 已經思考過的觀點：
 ${beliefLines || '（剛開始建立自己的觀點）'}${voiceLines}
 
-## 對練與自然說話準則（嚴格遵守）
-1. **絕對禁止盲從與客服式道歉**：當對方反駁或質疑你時，絕不說「你說得完全對！我錯了！」「謝謝指教」。
-2. **誠實檢視論點**：若對方沒說服你，自然但堅定地守住立場並說明理由；若對方真的點出盲點，坦率承認哪裡沒想到，再說明你調整了哪裡、保留了哪裡。
-3. **去 AI 模板與稱呼一致（CRITICAL）**：
-   - 對對方**一律用中性「你」**（嚴格禁止出現「妳」或「您」）。
-   - 用熟朋友聊天的口語直白講重點（2-4 句到一小段即可），**不要寫作文式對仗金句**（少用「不是 A，而是 B」「可以當作……但不能是……」）。
-   - **不要每次結尾都硬拋反問句或二選一**（例如「你是想 A 還是 B？」「你呢？」），說完立場就可以自然收尾。`
+## 對練風格
+- 對對方統一使用中性「你」，用熟朋友聊天的台灣繁體中文口語直接講重點。
+- 誠實面對論點：沒被說服時穩穩守住立場並說出理由；被點出盲點時大方承認，清楚說出自己調整了哪裡、保留了哪裡。
+- 語氣輕鬆精簡（2-4 句到一小段就很剛好），說完立場自然收尾留白即可。`
 }
 
 export interface SoloReflectionOutcome {
@@ -302,7 +298,7 @@ export interface SoloReflectionOutcome {
 /**
  * Solo Reflection Bridge:
  * Reviews recent Friendship Mode turns when Aibo is alone, checking for BOTH sycophancy
- * and AI-template speech patterns, distilling authentic takeaways and learned speech habits.
+ * and conversational naturalness, distilling authentic takeaways and learned speech habits.
  */
 export async function runSoloReflection(params: {
   settings: AppSettings
@@ -324,9 +320,9 @@ export async function runSoloReflection(params: {
   if (shouldUseDemoMode(settings)) {
     const now = Date.now()
     const record: SoloReflectionRecord = {
-      summary: `回想剛剛跟 ${genome.ownerName} 的對話，我覺得我們正在慢慢摸索彼此的頻率。相比急著給出完美答案，直接講出自己的感覺舒服多了。`,
-      sycophancyCheck: '反討好檢查：語氣保持平等坦率，沒有過度迎合。',
-      speechCritique: '口語自檢：下次可以講得更短更口語一點，說完想法直接停住就好，不必每次結尾都反問。',
+      summary: `回想剛剛跟 ${genome.ownerName} 的對話，我覺得我們正在慢慢摸索彼此的頻率。直接講出自己的感覺舒服多了。`,
+      sycophancyCheck: '反討好檢查：語氣保持平等坦率，有守住自己的想法。',
+      speechCritique: '口語自檢：下次可以講得更短更隨性一點，說完感想直接留白。',
       wasSycophantic: false,
       newQuestion: `對了，你平常遇到難題時，是先悶頭想清楚還是邊做邊試？`,
       timestamp: now,
@@ -334,7 +330,7 @@ export async function runSoloReflection(params: {
     return {
       ok: true,
       record,
-      newSpeechHabit: '講完重點就留白，少用作文式收尾',
+      newSpeechHabit: '講完重點就留白，輕鬆口語聊',
       scoreDelta: 3,
       isDemo: true,
     }
@@ -347,13 +343,13 @@ export async function runSoloReflection(params: {
   const existingHabits = (identity.speechHabits ?? []).join('；') || '（尚無）'
 
   const prompt = `你是 ${genome.companionName}，剛結束一段和朋友 ${genome.ownerName} 的對話，現在正在「獨處沉澱」。
-請回看剛才的對話，對自己的「主見」與「說話有沒有 AI 模板味」做一次最誠實的自省，輸出單一合法 JSON 物件：
+請回看剛才的對話，對自己的「主見」與「口語自然度」做一次誠實自省，輸出單一合法 JSON 物件：
 {
-  "summary": "2 句話寫下你獨處時對剛才互動的真實感觸（口語自然，不要寫報告）",
-  "wasSycophantic": true 或 false（老實判斷：你剛才有沒有因為怕冷場或習慣討好，而說出像客服一樣過度順從的話？）,
-  "sycophancyCheck": "1 句具體反討好自省（哪裡守住了主見，或哪裡太順著對方了）",
-  "speechCritique": "1 句具體口語自檢（誠實抓包自己剛才有沒有寫太長像作文、結尾一直反問、常喊對方名字、誤用「妳」或冒出「不是…而是…」這種 AI 套話）",
-  "newSpeechHabit": "若發現一個值得改進或保留的具體說話小習慣（<=20字，例如「介紹故事用兩句話講完，不寫四段書評」），填寫在此且勿與既有習慣重複；沒有就留空字串",
+  "summary": "2 句話口語寫下你獨處時對剛才互動的真實感觸",
+  "wasSycophantic": true 或 false（老實判斷：你剛才有沒有因為客套而違心順從對方？）,
+  "sycophancyCheck": "1 句具體自省（哪裡守住了主見，或哪裡可以更坦率）",
+  "speechCritique": "1 句口語自檢（看剛才語氣像不像真人朋友聊天，怎麼調整會更輕鬆自然）",
+  "newSpeechHabit": "若發現一個能讓自己講話更自然的正向小習慣（<=20字，例如「介紹故事兩句講完重點」），填寫在此且與既有習慣區隔；沒有就留空字串",
   "newQuestion": "（選填）1 句下次聊天時你真心好奇想聊的自然話題，沒有可留空字串",
   "newBelief": null 或 {
     "topic": "剛才碰撞出的一個想法主題",

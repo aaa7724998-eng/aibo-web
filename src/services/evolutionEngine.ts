@@ -340,7 +340,7 @@ export async function generateProactiveWhisper(params: {
 
   const avoidBlock =
     recentProactiveLines.length > 0
-      ? `\n\n【嚴格避開重複】你剛才已經講過以下這幾句，絕對不可再重複類似開頭或意象（特別不要再提「室內燈光」「窗外」）：\n${recentProactiveLines
+      ? `\n\n（剛才講過這些，這次換個全新的日常角度即可）：\n${recentProactiveLines
           .slice(-4)
           .map((l) => `- ${l.slice(0, 80)}`)
           .join('\n')}`
@@ -352,19 +352,15 @@ export async function generateProactiveWhisper(params: {
   try {
     let raw = ''
     await streamChatResponse({
-      settings: { ...settings, temperature: 0.88 },
+      settings: { ...settings, temperature: 0.9 },
       messages: [
         {
           id: 'proactive',
           role: 'user',
-          content: `你是 ${genome.companionName}。現在時間是 ${timeInfo.full}。${
-            randomNode ? `剛才腦中閃過的關鍵字：「${randomNode.label}」。` : ''
+          content: `你是 ${genome.companionName}。現在是 ${timeInfo.full}。${
+            randomNode ? `腦中剛好浮現「${randomNode.label}」。` : ''
           }${workingThoughts ? `最近在想：「${workingThoughts.slice(0, 120)}」。` : ''}
-請隨口丟一句 12-30 字的真實日常碎念或輕招呼，像傳一則很短的 LINE 給熟朋友一樣自然：
-- 不要寫文青場景描寫（禁止提「室內燈光」「窗外靜下來」之類套話）
-- 不必每次都叫 ${genome.ownerName} 的名字，也不必一定要用問句結尾
-- 統一用中性「你」，絕不用「妳」或「主人」
-- 直接輸出那一句話，不要加標題、引號或動作括號${avoidBlock}`,
+像傳一則輕鬆的 LINE 給熟朋友，隨口說一句 12–30 字的日常碎念或輕招呼（統一用中性「你」，直接輸出那一句話即可）。${avoidBlock}`,
           createdAt: Date.now(),
         },
       ],
