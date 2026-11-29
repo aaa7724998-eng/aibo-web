@@ -367,16 +367,23 @@ export function MindDrawer({
               <div className="section-block" style={{ gap: 8 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <strong style={{ fontSize: 13 }}>Aibo-Mem 向量 × 壓縮記憶引擎</strong>
-                  {canVectorize && compressionStats.vectorizedCount < compressionStats.count && (
+                  {compressionStats.vectorizedCount < compressionStats.count && (
                     <button
                       id="btn-backfill-vectors"
                       type="button"
-                      className="btn btn-secondary"
-                      style={{ padding: '4px 9px', fontSize: 11.5 }}
+                      className="btn btn-primary"
+                      style={{ padding: '5px 10px', fontSize: 12 }}
                       disabled={isBackfillingVectors}
                       onClick={onBackfillVectors}
+                      title={
+                        canVectorize
+                          ? '幫所有尚未向量化的記憶補算 256 維語意向量'
+                          : '請先在設定中填入 Gemini 或 OpenAI API Key'
+                      }
                     >
-                      {isBackfillingVectors ? '向量化中…' : '一鍵補算向量'}
+                      {isBackfillingVectors
+                        ? '向量化中…'
+                        : `一鍵補算向量（剩 ${compressionStats.count - compressionStats.vectorizedCount} 條）`}
                     </button>
                   )}
                 </div>

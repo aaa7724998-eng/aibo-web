@@ -501,4 +501,22 @@ Dialogue: 0,0:00:10.00,0:00:13.00,Default,,0,0,0,,{\\an8}我們再去看看半�
     expect(fresh).toHaveLength(1)
     expect(fresh[0].id).toBe('cloud-3')
   })
+
+  it('enables embedding provider when Gemini API key is set even if demoMode flag defaults to true', async () => {
+    const { DEFAULT_SETTINGS } = await import('../config/providers')
+    const { getAvailableEmbeddingProvider } = await import('./vectorMemory')
+
+    expect(getAvailableEmbeddingProvider(DEFAULT_SETTINGS)).toBeNull()
+
+    const withGeminiKey = {
+      ...DEFAULT_SETTINGS,
+      demoMode: true,
+      activeProvider: 'gemini' as const,
+      providers: {
+        ...DEFAULT_SETTINGS.providers,
+        gemini: { ...DEFAULT_SETTINGS.providers.gemini, apiKey: 'AIzaTestKey123' },
+      },
+    }
+    expect(getAvailableEmbeddingProvider(withGeminiKey)).toBe('gemini')
+  })
 })

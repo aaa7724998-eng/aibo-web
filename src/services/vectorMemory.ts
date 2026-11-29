@@ -53,7 +53,7 @@ export function cosineSimilarity(a: number[], b: number[]): number {
 export function getAvailableEmbeddingProvider(
   settings: AppSettings
 ): 'gemini' | 'openai' | null {
-  if (settings.demoMode) return null
+  if (shouldUseDemoMode(settings)) return null
   if (settings.activeProvider === 'gemini' && settings.providers.gemini.apiKey.trim()) {
     return 'gemini'
   }
