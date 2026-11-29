@@ -1,0 +1,332 @@
+import { EXPRESSIONS, VALID_EXPRESSION_IDS } from '../config/expressions'
+import type {
+  AgentActivity,
+  DnaGenome,
+  ExpressionId,
+  HippocampusGraph,
+  MemoryTier,
+  MetabolismState,
+  NeuronCategory,
+  ResearchNote,
+} from '../types/aibo'
+import { createId } from '../utils/id'
+import { queryMemories, type EntityRelationInput } from './hippocampus'
+import { getTimeContext } from './metabolism'
+import { searchWikipedia } from './webTools'
+
+export interface AgentToolSpec {
+  name:
+    | 'set_expression'
+    | 'save_memory_node'
+    | 'search_memory'
+    | 'search_wikipedia'
+    | 'write_research_note'
+  description: string
+  parameters: {
+    type: 'object'
+    properties: Record<
+      string,
+      {
+        type: 'string'
+        description: string
+        enum?: string[]
+      }
+    >
+    required: string[]
+  }
+}
+
+export interface AgentContext {
+  genome: DnaGenome
+  metabolism: MetabolismState
+  graph: HippocampusGraph
+  workingThoughts: string
+  notes: ResearchNote[]
+  latestUserText: string
+  autoMemory: boolean
+  onSetExpression: (expr: ExpressionId) => void
+  onSaveEntityLink: (link: EntityRelationInput, summary: string) => void
+  onWriteNote: (topic: string, summary: string, sourceUrl?: string) => void
+  onActivity: (activity: AgentActivity) => void
+  onMindLog: (kind: 'thought' | 'tool' | 'memory', tag: string, content: string) => void
+}
+
+export function buildAiboSystemPrompt(ctx?: AgentContext): string {
+  if (!ctx) return ''
+
+  const { genome, metabolism, graph, workingThoughts, notes, latestUserText } = ctx
+  const timeInfo = getTimeContext()
+
+  // 1. Core memories (ultra-compact)
+  const coreNodes = graph.nodes.filter((n) => n.type !== 'origin' && n.tier === 'core')
+  const archivalCount = graph.nodes.filter((n) => n.type !== 'origin' && n.tier === 'archival').length
+
+  // 2. Biological Graph RAG (spreading activation for current utterance)
+  const rag = queryMemories(graph, latestUserText, 6)
+
+  const sections: string[] = [
+    genome.systemPrompt,
+    `## 思考與回覆指引
+- 內心共鳴原則：${genome.thoughtPrompt}
+- 偏好的回覆篇幅：${genome.wordCountPreference}（視情境彈性調整，自然為主）
+- 若想記錄簡短內心獨白，可在回覆最開頭用 [THOUGHT] ... [/THOUGHT] 包裹 1-2 句內心想法（系統會收納在心靈監視與折疊區，不干擾主氣泡）。`,
+    `## 當下環境與生理狀態
+- 時間感知：${timeInfo.full}
+- 生理能量：${Math.round(metabolism.energy)}%（${metabolism.status}）
+- 情緒心境：${metabolism.moodLabel}（Valence: ${metabolism.valence.toFixed(2)}, Arousal: ${metabolism.arousal.toFixed(2)}）`,
+  ]
+
+  if (workingThoughts.trim()) {
+    sections.push(`## 最近的內心獨白\n${workingThoughts.trim().slice(0, 420)}`)
+  }
+
+  const memoryLines: string[] = []
+  if (coreNodes.length > 0) {
+    memoryLines.push(
+      `核心記憶：${coreNodes
+        .map((n) => (n.compact ? `${n.label}(${n.compact})` : n.label))
+        .join(' · ')}`
+    )
+  }
+  if (rag.formattedPrompt) {
+    memoryLines.push(rag.formattedPrompt)
+  }
+  if (archivalCount > 0) {
+    memoryLines.push(`（另有 ${archivalCount} 個封存記憶節點，需要回憶細節時可呼叫 search_memory）`)
+  }
+  if (memoryLines.length > 0) {
+    sections.push(`## 海馬體記憶圖譜\n${memoryLines.join('\n')}`)
+  }
+
+  if (notes.length > 0) {
+    const recentNotes = notes
+      .slice(-2)
+      .map((n) => `- ${n.topic}：${n.summary.slice(0, 140)}`)
+      .join('\n')
+    sections.push(`## 最近的研究隨筆\n${recentNotes}`)
+  }
+
+  sections.push(`## 可用原生工具說明
+- 需要表達情緒或動作時，可呼叫 \`set_expression\` 切換 Live2D 表情（${EXPRESSIONS.map((e) => `${e.id}=${e.label}`).join('、')}）。
+- 當主人分享值得記住的喜好、習慣、名字、專案或重要感受時，呼叫 \`save_memory_node\` 將其轉為原子化節點存入海馬體。
+- 當主人問起不熟悉的知識時，呼叫 \`search_wikipedia\` 查詢百科摘要，必要時再用 \`write_research_note\` 記下筆記。`)
+
+  return sections.join('\n\n')
+}
+
+export function getAiboToolSpecs(ctx?: AgentContext): AgentToolSpec[] {
+  if (!ctx) return []
+  const tools: AgentToolSpec[] = [
+    {
+      name: 'set_expression',
+      description: '切換 Aibo 的 Live2D 臉部表情或小動作，讓情緒與對話同步。',
+      parameters: {
+        type: 'object',
+        properties: {
+          expression: {
+            type: 'string',
+            description: '要切換的表情 ID',
+            enum: VALID_EXPRESSION_IDS,
+          },
+        },
+        required: ['expression'],
+      },
+    },
+    {
+      name: 'search_wikipedia',
+      description: '透過維基百科檢索知識摘要（支援中英文關鍵字）。',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: {
+            type: 'string',
+            description: '要搜尋的關鍵字或主題',
+          },
+        },
+        required: ['query'],
+      },
+    },
+    {
+      name: 'write_research_note',
+      description: '將學到的新知或靈感寫入 Aibo 的個人研究隨筆。',
+      parameters: {
+        type: 'object',
+        properties: {
+          topic: {
+            type: 'string',
+            description: '筆記標題',
+          },
+          summary: {
+            type: 'string',
+            description: '感性且清楚的知識整理摘要',
+          },
+        },
+        required: ['topic', 'summary'],
+      },
+    },
+  ]
+
+  if (ctx.autoMemory) {
+    tools.push({
+      name: 'save_memory_node',
+      description:
+        '將重要個人偏好、記憶或知識寫入海馬體神經圖譜（概念保持簡短原子化，如 1-6 字）。',
+      parameters: {
+        type: 'object',
+        properties: {
+          source: {
+            type: 'string',
+            description: '起點概念（例如 user、aibo 或某個主題詞）',
+          },
+          target: {
+            type: 'string',
+            description: '要記住的簡短概念詞（1-8 字，例如 深夜輕音樂、京都旅行）',
+          },
+          relation: {
+            type: 'string',
+            description: '簡短關係動詞（1-4 字，例如 喜歡、正在做、追求）',
+          },
+          category: {
+            type: 'string',
+            description: '神經元叢集分類',
+            enum: ['身分核心', '情感連結', '外部知識', '日常生活', '自我演化', '深度思維'],
+          },
+          tier: {
+            type: 'string',
+            description: 'core=核心常駐記憶（名字/核心風格），archival=封存按需檢索',
+            enum: ['core', 'archival'],
+          },
+          compact: {
+            type: 'string',
+            description: '給模型讀的精簡英文 key=value（例如 style=warm,concise）',
+          },
+          summary: {
+            type: 'string',
+            description: '一句話說明這次記住了什麼',
+          },
+        },
+        required: ['source', 'target', 'relation', 'category', 'tier'],
+      },
+    })
+  }
+
+  if (ctx.graph.nodes.some((n) => n.type !== 'origin' && n.tier === 'archival')) {
+    tools.push({
+      name: 'search_memory',
+      description: '用擴散激活演算法檢索海馬體中與關鍵字相關的封存記憶節點與突觸。',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: {
+            type: 'string',
+            description: '搜尋關鍵字',
+          },
+        },
+        required: ['query'],
+      },
+    })
+  }
+
+  return tools
+}
+
+export async function executeAiboTool(
+  toolName: string,
+  args: Record<string, unknown>,
+  ctx: AgentContext
+): Promise<Record<string, unknown>> {
+  if (toolName === 'set_expression') {
+    const raw = typeof args.expression === 'string' ? args.expression.trim() : 'default'
+    const expr: ExpressionId = VALID_EXPRESSION_IDS.includes(raw as ExpressionId)
+      ? (raw as ExpressionId)
+      : 'default'
+    const meta = EXPRESSIONS.find((e) => e.id === expr)
+    ctx.onSetExpression(expr)
+    ctx.onActivity({
+      id: createId('act'),
+      type: 'expression_changed',
+      label: `神情切換：${meta?.label ?? expr}`,
+      detail: expr,
+    })
+    ctx.onMindLog('tool', 'EXPRESSION', `切換 Live2D 表情為「${meta?.label ?? expr}」(${expr})`)
+    return { ok: true, expression: expr }
+  }
+
+  if (toolName === 'save_memory_node') {
+    const source = typeof args.source === 'string' && args.source.trim() ? args.source.trim() : 'user'
+    const target = typeof args.target === 'string' ? args.target.trim() : ''
+    const relation =
+      typeof args.relation === 'string' && args.relation.trim() ? args.relation.trim() : '關聯'
+    const category = (typeof args.category === 'string' ? args.category : '日常生活') as NeuronCategory
+    const tier: MemoryTier = args.tier === 'core' ? 'core' : 'archival'
+    const compact = typeof args.compact === 'string' ? args.compact.trim() : undefined
+    const summary =
+      typeof args.summary === 'string' && args.summary.trim()
+        ? args.summary.trim()
+        : `${source} ${relation} ${target}`
+
+    if (!target) {
+      return { ok: false, error: '目標概念不可為空' }
+    }
+
+    ctx.onSaveEntityLink({ source, target, relation, category, tier, compact }, summary)
+    ctx.onActivity({
+      id: createId('act'),
+      type: 'memory_saved',
+      label: `寫入海馬體：${target}`,
+      detail: `${source} —(${relation})→ ${target}`,
+    })
+    ctx.onMindLog('memory', 'HIPPOCAMPUS', `新增突觸：「${source}」—(${relation})→「${target}」[${category}/${tier}]`)
+    return { ok: true, saved: `${source} -> ${target}`, tier }
+  }
+
+  if (toolName === 'search_memory') {
+    const query = typeof args.query === 'string' ? args.query.trim() : ''
+    const result = queryMemories(ctx.graph, query, 6)
+    ctx.onActivity({
+      id: createId('act'),
+      type: 'memory_searched',
+      label: `喚醒海馬體：「${query || '核心'}」（${result.nodes.length} 個節點）`,
+    })
+    ctx.onMindLog('memory', 'RAG', `擴散激活檢索「${query}」，命中 ${result.nodes.length} 個神經元`)
+    return {
+      ok: true,
+      count: result.nodes.length,
+      summary: result.formattedPrompt || '未找到高度相關的封存節點。',
+    }
+  }
+
+  if (toolName === 'search_wikipedia') {
+    const query = typeof args.query === 'string' ? args.query.trim() : ''
+    ctx.onMindLog('tool', 'WIKI', `正在查詢維基百科：「${query}」...`)
+    const items = await searchWikipedia(query)
+    ctx.onActivity({
+      id: createId('act'),
+      type: 'web_searched',
+      label: `維基探索：「${query}」（${items.length} 筆）`,
+    })
+    return {
+      ok: true,
+      count: items.length,
+      results: items,
+    }
+  }
+
+  if (toolName === 'write_research_note') {
+    const topic = typeof args.topic === 'string' ? args.topic.trim() : ''
+    const summary = typeof args.summary === 'string' ? args.summary.trim() : ''
+    if (!topic || !summary) {
+      return { ok: false, error: '標題與內容不可為空' }
+    }
+    ctx.onWriteNote(topic, summary)
+    ctx.onActivity({
+      id: createId('act'),
+      type: 'note_written',
+      label: `寫入隨筆：${topic}`,
+    })
+    ctx.onMindLog('tool', 'NOTE', `已將「${topic}」寫入研究隨筆`)
+    return { ok: true, topic }
+  }
+
+  return { ok: false, error: `未知工具：${toolName}` }
+}

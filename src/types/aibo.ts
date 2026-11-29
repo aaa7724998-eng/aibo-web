@@ -1,0 +1,217 @@
+export type ProviderId = 'gemini' | 'openai' | 'claude'
+
+export type ThemeMode = 'light' | 'dark' | 'system'
+
+export type NeuronCategory =
+  | '身分核心'
+  | '情感連結'
+  | '外部知識'
+  | '日常生活'
+  | '自我演化'
+  | '深度思維'
+
+export type MemoryTier = 'core' | 'archival'
+
+export type ExpressionId =
+  | 'default'
+  | '3clever'
+  | '4OAO'
+  | '5QAQ'
+  | '6i gi a ri'
+  | '1desk'
+  | '2mic'
+  | '7keyboard'
+  | '8punch'
+  | '9'
+
+export interface ImageAttachment {
+  id: string
+  mimeType: string
+  base64: string
+  name?: string
+}
+
+export interface AgentActivity {
+  id: string
+  type:
+    | 'expression_changed'
+    | 'memory_saved'
+    | 'memory_searched'
+    | 'note_written'
+    | 'web_searched'
+    | 'evolution_done'
+  label: string
+  detail?: string
+}
+
+export interface RlhfRating {
+  status: 'pending' | 'good' | 'needs_fix'
+  note?: string
+  updatedAt: number
+}
+
+export interface ChatMessage {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  thought?: string
+  images?: ImageAttachment[]
+  createdAt: number
+  provider?: ProviderId
+  model?: string
+  expression?: ExpressionId
+  isDemo?: boolean
+  isError?: boolean
+  isProactive?: boolean
+  activities?: AgentActivity[]
+  rating?: RlhfRating
+}
+
+export interface MemoryNode {
+  id: string
+  label: string
+  compact?: string
+  weight: number
+  type: 'origin' | 'entity'
+  category: NeuronCategory
+  tier: MemoryTier
+  lastAccessed: number
+}
+
+export interface MemoryEdge {
+  id: string
+  source: string
+  target: string
+  label: string
+  weight: number
+  category: NeuronCategory
+}
+
+export interface MemoryObservation {
+  id: string
+  timestamp: number
+  summary: string
+  entities: string[]
+}
+
+export interface HippocampusGraph {
+  nodes: MemoryNode[]
+  edges: MemoryEdge[]
+  observations: MemoryObservation[]
+  saveCount: number
+  lastUpdated: number
+}
+
+export interface ResearchNote {
+  id: string
+  topic: string
+  summary: string
+  sourceUrl?: string
+  createdAt: number
+}
+
+export interface MetabolismState {
+  energy: number // 0..100
+  valence: number // -1..1
+  arousal: number // 0..1
+  status: '良好' | '些許疲憊' | '極度疲勞'
+  moodLabel: string
+  lastActiveAt: number
+}
+
+export interface DnaGenome {
+  version: number
+  ownerName: string
+  companionName: string
+  systemPrompt: string
+  thoughtPrompt: string
+  wordCountPreference: string
+  autonomousPulseIntervalMs: number // 300_000..1_200_000
+  proactiveActionChance: number // 0.1..0.8
+  updatedAt: number
+  evolutionReason?: string
+}
+
+export interface MindLogEntry {
+  id: string
+  kind: 'thought' | 'tool' | 'memory' | 'evolution' | 'metabolism' | 'error'
+  tag: string
+  content: string
+  timestamp: number
+}
+
+export interface ModelOption {
+  id: string
+  label: string
+  tagline: string
+  freeRpd?: number
+  freeRpm?: number
+}
+
+export interface ProviderMeta {
+  id: ProviderId
+  name: string
+  shortName: string
+  description: string
+  defaultBaseUrl: string
+  keyPlaceholder: string
+  docsUrl: string
+  models: ModelOption[]
+}
+
+export interface ProviderConfig {
+  apiKey: string
+  baseUrl: string
+  selectedModel: string
+  customModel: string
+}
+
+export interface AppSettings {
+  activeProvider: ProviderId
+  providers: Record<ProviderId, ProviderConfig>
+  temperature: number
+  theme: ThemeMode
+  demoMode: boolean
+  live2dEnabled: boolean
+  geminiGoogleSearch: boolean
+  autoMemory: boolean
+  backgroundReflect: boolean
+  autonomousPulse: boolean
+}
+
+export interface TokenUsage {
+  promptTokens: number
+  outputTokens: number
+  thinkingTokens: number
+  totalTokens: number
+  isEstimated?: boolean
+}
+
+export interface ModelDailyUsage {
+  provider: ProviderId
+  model: string
+  requests: number
+  backgroundRequests: number
+  promptTokens: number
+  outputTokens: number
+  thinkingTokens: number
+  totalTokens: number
+  lastUsedAt: number
+}
+
+export interface DailyUsageStore {
+  pacificDate: string
+  models: Record<string, ModelDailyUsage>
+}
+
+export interface AiboStateSnapshot {
+  version: number
+  exportedAt: string
+  genome: DnaGenome
+  genomeHistory: DnaGenome[]
+  metabolism: MetabolismState
+  graph: HippocampusGraph
+  workingThoughts: string
+  notes: ResearchNote[]
+  messages: ChatMessage[]
+}

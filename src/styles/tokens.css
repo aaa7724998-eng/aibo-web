@@ -1,0 +1,107 @@
+/* Aibo Web — Warm Atelier Design System Tokens (HSL) */
+
+:root {
+  /* Surfaces */
+  --bg-canvas: hsl(38, 28%, 95%);
+  --bg-surface: hsl(38, 36%, 98.5%);
+  --bg-elevated: hsl(0, 0%, 100%);
+  --bg-subtle: hsl(36, 22%, 91%);
+  --bg-hover: hsl(36, 20%, 87%);
+
+  /* Stage organic light */
+  --stage-glow-primary: hsla(168, 42%, 52%, 0.12);
+  --stage-glow-warm: hsla(24, 72%, 64%, 0.14);
+  --stage-surface-top: hsl(38, 30%, 96.5%);
+  --stage-surface-bottom: hsl(34, 24%, 92%);
+
+  /* Borders */
+  --border-hairline: hsl(34, 18%, 86%);
+  --border-strong: hsl(34, 15%, 76%);
+
+  /* Typography */
+  --text-primary: hsl(24, 16%, 15%);
+  --text-secondary: hsl(26, 10%, 38%);
+  --text-muted: hsl(28, 8%, 54%);
+
+  /* Accents — Sage Teal & Warm Terracotta */
+  --accent: hsl(168, 46%, 30%);
+  --accent-hover: hsl(168, 48%, 24%);
+  --accent-soft: hsla(168, 46%, 30%, 0.1);
+  --accent-ink: hsl(0, 0%, 100%);
+
+  --warm: hsl(16, 60%, 52%);
+  --warm-soft: hsla(16, 60%, 52%, 0.11);
+
+  --danger: hsl(4, 66%, 48%);
+  --danger-soft: hsla(4, 66%, 48%, 0.1);
+
+  /* Bubbles & Code */
+  --user-bubble-bg: hsl(24, 16%, 16%);
+  --user-bubble-text: hsl(38, 30%, 97%);
+  --aibo-bubble-bg: hsl(38, 36%, 98.5%);
+  --code-bg: hsl(24, 14%, 14%);
+  --code-header: hsl(24, 12%, 19%);
+  --code-text: hsl(38, 22%, 93%);
+
+  /* Shadows & Radii */
+  --shadow-xs: 0 1px 2px hsla(24, 20%, 12%, 0.05);
+  --shadow-sm: 0 4px 14px hsla(24, 20%, 12%, 0.06);
+  --shadow-md: 0 12px 32px hsla(24, 20%, 12%, 0.1);
+  --shadow-lg: 0 20px 56px hsla(24, 20%, 10%, 0.16);
+
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 26px;
+  --radius-pill: 999px;
+
+  /* Fonts */
+  --font-sans: 'Plus Jakarta Sans', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Layout */
+  --topbar-height: 58px;
+}
+
+:root[data-theme='dark'] {
+  --bg-canvas: hsl(26, 10%, 10%);
+  --bg-surface: hsl(26, 9%, 13.5%);
+  --bg-elevated: hsl(26, 9%, 16.5%);
+  --bg-subtle: hsl(26, 8%, 19%);
+  --bg-hover: hsl(26, 8%, 23%);
+
+  --stage-glow-primary: hsla(168, 44%, 44%, 0.12);
+  --stage-glow-warm: hsla(24, 58%, 48%, 0.12);
+  --stage-surface-top: hsl(26, 10%, 12.5%);
+  --stage-surface-bottom: hsl(24, 11%, 9%);
+
+  --border-hairline: hsl(26, 8%, 22%);
+  --border-strong: hsl(26, 8%, 31%);
+
+  --text-primary: hsl(38, 22%, 92%);
+  --text-secondary: hsl(34, 10%, 68%);
+  --text-muted: hsl(30, 8%, 48%);
+
+  --accent: hsl(168, 46%, 52%);
+  --accent-hover: hsl(168, 48%, 44%);
+  --accent-soft: hsla(168, 46%, 52%, 0.14);
+  --accent-ink: hsl(24, 14%, 10%);
+
+  --warm: hsl(18, 66%, 62%);
+  --warm-soft: hsla(18, 66%, 62%, 0.14);
+
+  --danger: hsl(4, 72%, 62%);
+  --danger-soft: hsla(4, 72%, 62%, 0.14);
+
+  --user-bubble-bg: hsl(38, 22%, 90%);
+  --user-bubble-text: hsl(24, 16%, 12%);
+  --aibo-bubble-bg: hsl(26, 9%, 14.5%);
+  --code-bg: hsl(24, 12%, 8%);
+  --code-header: hsl(24, 10%, 13%);
+  --code-text: hsl(38, 20%, 92%);
+
+  --shadow-xs: 0 1px 2px hsla(0, 0%, 0%, 0.25);
+  --shadow-sm: 0 4px 16px hsla(0, 0%, 0%, 0.32);
+  --shadow-md: 0 14px 36px hsla(0, 0%, 0%, 0.45);
+  --shadow-lg: 0 24px 64px hsla(0, 0%, 0%, 0.6);
+}

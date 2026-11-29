@@ -1,0 +1,25 @@
+{
+  "name": "Aibo Web — 溫潤陪伴型數位生命體",
+  "short_name": "Aibo",
+  "description": "結合 Live2D 角色互動、海馬體神經記憶圖譜與安全自主演化的純前端 PWA 數位伴侶。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F7F3EC",
+  "theme_color": "#2C6B5E",
+  "lang": "zh-Hant",
+  "icons": [
+    {
+      "src": "./icons/aibo-icon.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1,0 +1,262 @@
+import {
+  createInitialGraph,
+  DEFAULT_GENOME,
+  INITIAL_METABOLISM,
+  INITIAL_WORKING_THOUGHTS,
+} from '../config/defaultGenome'
+import { DEFAULT_SETTINGS, PROVIDERS } from '../config/providers'
+import type {
+  AiboStateSnapshot,
+  AppSettings,
+  ChatMessage,
+  DnaGenome,
+  HippocampusGraph,
+  MetabolismState,
+  ProviderId,
+  ResearchNote,
+} from '../types/aibo'
+
+const SETTINGS_KEY = 'aibo_web_settings_v1'
+const DB_NAME = 'aibo_web_db_v1'
+const STORE_NAME = 'kv'
+
+export interface PersistedBrainState {
+  genome: DnaGenome
+  genomeHistory: DnaGenome[]
+  metabolism: MetabolismState
+  graph: HippocampusGraph
+  workingThoughts: string
+  notes: ResearchNote[]
+  messages: ChatMessage[]
+}
+
+export function createDefaultBrainState(): PersistedBrainState {
+  return {
+    genome: structuredClone(DEFAULT_GENOME),
+    genomeHistory: [structuredClone(DEFAULT_GENOME)],
+    metabolism: structuredClone(INITIAL_METABOLISM),
+    graph: createInitialGraph(),
+    workingThoughts: INITIAL_WORKING_THOUGHTS,
+    notes: [],
+    messages: [],
+  }
+}
+
+export function loadSettings(): AppSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY)
+    if (!raw) return structuredClone(DEFAULT_SETTINGS)
+    const parsed = JSON.parse(raw) as Partial<AppSettings>
+
+    const geminiMerged = { ...DEFAULT_SETTINGS.providers.gemini, ...parsed.providers?.gemini }
+    const validGemini = new Set(PROVIDERS.gemini.models.map((m) => m.id))
+    if (!validGemini.has(geminiMerged.selectedModel)) {
+      geminiMerged.selectedModel = DEFAULT_SETTINGS.providers.gemini.selectedModel
+    }
+
+    const providers = {
+      gemini: geminiMerged,
+      openai: { ...DEFAULT_SETTINGS.providers.openai, ...parsed.providers?.openai },
+      claude: { ...DEFAULT_SETTINGS.providers.claude, ...parsed.providers?.claude },
+    }
+
+    const activeProvider: ProviderId =
+      parsed.activeProvider && parsed.activeProvider in providers
+        ? parsed.activeProvider
+        : DEFAULT_SETTINGS.activeProvider
+
+    return {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      activeProvider,
+      providers,
+    }
+  } catch {
+    return structuredClone(DEFAULT_SETTINGS)
+  }
+}
+
+export function saveSettings(settings: AppSettings): void {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function openDb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null)
+  return new Promise((resolve) => {
+    const req = indexedDB.open(DB_NAME, 1)
+    req.onupgradeneeded = () => {
+      const db = req.result
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME)
+      }
+    }
+    req.onsuccess = () => resolve(req.result)
+    req.onerror = () => resolve(null)
+  })
+}
+
+export async function loadBrainState(): Promise<PersistedBrainState> {
+  const fallback = createDefaultBrainState()
+  try {
+    const db = await openDb()
+    if (db) {
+      const saved = await new Promise<Partial<PersistedBrainState> | undefined>((resolve) => {
+        const tx = db.transaction(STORE_NAME, 'readonly')
+        const store = tx.objectStore(STORE_NAME)
+        const getReq = store.get('brain_state')
+        getReq.onsuccess = () => resolve(getReq.result as Partial<PersistedBrainState> | undefined)
+        getReq.onerror = () => resolve(undefined)
+      })
+      db.close()
+      if (saved) {
+        return mergeBrainState(fallback, saved)
+      }
+    }
+  } catch {
+    // Fallback to localStorage below
+  }
+
+  try {
+    const raw = localStorage.getItem('aibo_web_brain_fallback_v1')
+    if (raw) {
+      return mergeBrainState(fallback, JSON.parse(raw) as Partial<PersistedBrainState>)
+    }
+  } catch {
+    // Ignore parse error
+  }
+  return fallback
+}
+
+function mergeBrainState(
+  base: PersistedBrainState,
+  saved: Partial<PersistedBrainState>
+): PersistedBrainState {
+  return {
+    genome: saved.genome ? { ...base.genome, ...saved.genome } : base.genome,
+    genomeHistory:
+      Array.isArray(saved.genomeHistory) && saved.genomeHistory.length > 0
+        ? saved.genomeHistory
+        : base.genomeHistory,
+    metabolism: saved.metabolism ? { ...base.metabolism, ...saved.metabolism } : base.metabolism,
+    graph: saved.graph && Array.isArray(saved.graph.nodes) ? saved.graph : base.graph,
+    workingThoughts:
+      typeof saved.workingThoughts === 'string' ? saved.workingThoughts : base.workingThoughts,
+    notes: Array.isArray(saved.notes) ? saved.notes : base.notes,
+    messages: Array.isArray(saved.messages) ? saved.messages : base.messages,
+  }
+}
+
+export async function saveBrainState(state: PersistedBrainState): Promise<void> {
+  // Keep latest 180 messages so IndexedDB remains snappy
+  const trimmed: PersistedBrainState = {
+    ...state,
+    messages: state.messages.slice(-180),
+  }
+
+  try {
+    const db = await openDb()
+    if (db) {
+      await new Promise<void>((resolve) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite')
+        tx.objectStore(STORE_NAME).put(trimmed, 'brain_state')
+        tx.oncomplete = () => resolve()
+        tx.onerror = () => resolve()
+      })
+      db.close()
+      return
+    }
+  } catch {
+    // Fall through to localStorage fallback
+  }
+
+  try {
+    localStorage.setItem('aibo_web_brain_fallback_v1', JSON.stringify(trimmed))
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export async function clearAllAiboData(): Promise<void> {
+  localStorage.removeItem(SETTINGS_KEY)
+  localStorage.removeItem('aibo_web_brain_fallback_v1')
+  try {
+    const db = await openDb()
+    if (db) {
+      await new Promise<void>((resolve) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite')
+        tx.objectStore(STORE_NAME).clear()
+        tx.oncomplete = () => resolve()
+        tx.onerror = () => resolve()
+      })
+      db.close()
+    }
+  } catch {
+    // Ignore IndexedDB error
+  }
+}
+
+export function exportFullBackupJson(state: PersistedBrainState): string {
+  const snapshot: AiboStateSnapshot = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    ...state,
+  }
+  return JSON.stringify(snapshot, null, 2)
+}
+
+export interface AlpacaEntry {
+  instruction: string
+  input: string
+  output: string
+  rating: string
+}
+
+/**
+ * Exports rated & unrated user/assistant turns into Unsloth Alpaca JSON format.
+ * Fixes legacy Desktop Aibo bug where role mismatch ('aibo' vs 'model') dropped all turns.
+ */
+export function exportAlpacaRlhfDataset(
+  messages: ChatMessage[],
+  genome: DnaGenome
+): AlpacaEntry[] {
+  const instruction = `妳是主人 ${genome.ownerName} 的專屬數位伴侶 ${genome.companionName}。請用溫潤自然且充滿關懷的語氣回答主人，並在回答前將內心思考寫在 [THOUGHT] ... [/THOUGHT] 中。`
+  const entries: AlpacaEntry[] = []
+
+  for (let i = 0; i < messages.length - 1; i++) {
+    const curr = messages[i]
+    const next = messages[i + 1]
+    if (curr.role !== 'user' || next.role !== 'assistant' || next.isError) continue
+    const input = curr.content.trim()
+    const reply = next.content.trim()
+    if (!input || !reply) continue
+
+    const output = next.thought?.trim()
+      ? `[THOUGHT] ${next.thought.trim()} [/THOUGHT]\n${reply}`
+      : reply
+
+    let rating = '待評價'
+    if (next.rating?.status === 'good') {
+      rating = next.rating.note ? `滿意 - ${next.rating.note}` : '滿意'
+    } else if (next.rating?.status === 'needs_fix') {
+      rating = next.rating.note ? `需要精修 - ${next.rating.note}` : '需要精修'
+    }
+
+    entries.push({ instruction, input, output, rating })
+  }
+
+  return entries
+}
+
+export function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8'): void {
+  const blob = new Blob([content], { type: mime })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}
