@@ -616,7 +616,7 @@ Dialogue: 0,0:00:10.00,0:00:13.00,Default,,0,0,0,,{\\an8}我們再去看看半�
       onMindLog: () => {},
     })
     expect(casualPrompt).not.toContain('真正的朋友需要意見完全一致嗎')
-    expect(casualPrompt).toContain('上一則你剛問過問題')
+    expect(casualPrompt).toContain('這輪收尾節奏')
 
     const midday = decideReadingKind({
       metabolism: { ...meta, energy: 80, valence: 0.2 },
@@ -625,5 +625,40 @@ Dialogue: 0,0:00:10.00,0:00:13.00,Default,,0,0,0,,{\\an8}我們再去看看半�
       now: new Date(2026, 10, 29, 12, 30, 0),
     })
     expect(midday.kind).toBe('life')
+
+    const { sanitizeThoughtPrompt } = await import('./storage')
+    const cleaned = sanitizeThoughtPrompt(
+      '面對你的分享，先放下安慰模板。我的真實觀點是什麼？主動拋出一個能引發深度思考或溫暖連結的好奇提問。'
+    )
+    expect(cleaned).not.toContain('好奇提問')
+    expect(cleaned).toContain('我的真實觀點是什麼')
+
+    const promptWithOldReflection = buildAiboSystemPrompt({
+      genome,
+      identity: {
+        ...createInitialIdentity(),
+        lastSoloReflection: {
+          summary: '剛聊了企鵝',
+          sycophancyCheck: 'ok',
+          wasSycophantic: false,
+          newQuestion: '你有沒有呆萌又固執的朋友？',
+          timestamp: Date.now(),
+        },
+      },
+      beliefs: [],
+      metabolism: meta,
+      graph: createInitialGraph(),
+      workingThoughts: '',
+      notes: [],
+      latestUserText: '黃仁勳復職了耶',
+      autoMemory: true,
+      onSetExpression: () => {},
+      onSaveEntityLink: () => {},
+      onRecordBelief: () => {},
+      onWriteNote: () => {},
+      onActivity: () => {},
+      onMindLog: () => {},
+    })
+    expect(promptWithOldReflection).not.toContain('呆萌又固執的朋友')
   })
 })

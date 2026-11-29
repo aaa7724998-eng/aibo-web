@@ -148,6 +148,19 @@ export async function loadBrainState(): Promise<PersistedBrainState> {
   return fallback
 }
 
+/**
+ * Removes legacy forced-question directives from previously evolved DNA thoughtPrompts
+ * (e.g. "主動拋出一個…好奇提問") while keeping the rest of the user's evolved genome intact.
+ */
+export function sanitizeThoughtPrompt(raw: string): string {
+  const cleaned = raw
+    .replace(/主動拋出一個[^。！？\n]*提問[。！？]?/g, '')
+    .replace(/[^。！？\n]*提出什麼樣的好奇提問或獨特觀點[。！？]?/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+  return cleaned.length >= 12 ? cleaned : DEFAULT_GENOME.thoughtPrompt
+}
+
 function mergeBrainState(
   base: PersistedBrainState,
   saved: Partial<PersistedBrainState>
@@ -165,6 +178,11 @@ function mergeBrainState(
       thoughtPrompt: base.genome.thoughtPrompt,
       evolutionReason: base.genome.evolutionReason,
     }
+  }
+
+  mergedGenome = {
+    ...mergedGenome,
+    thoughtPrompt: sanitizeThoughtPrompt(mergedGenome.thoughtPrompt),
   }
 
   const readingLogs = Array.isArray(saved.readingLogs) ? saved.readingLogs : base.readingLogs

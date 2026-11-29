@@ -282,7 +282,7 @@ export function buildAiboSystemPrompt(ctx?: AgentContext): string {
       : ''
 
   const pacingLine = lastAssistantEndedWithQuestion
-    ? `\n- 這輪收尾節奏：上一則你剛問過問題，這一則用陳述句自然收尾留白，讓對方接話即可。`
+    ? `\n- 這輪收尾節奏：上一則你已經問過問題了，這一則講完想法直接用句號收尾留白，不需再提問。`
     : ''
 
   const sections: string[] = [
@@ -299,11 +299,7 @@ export function buildAiboSystemPrompt(ctx?: AgentContext): string {
     `## 關於我自己的輪廓（Self-Model）
 - 我的特質：${identity.traits.join('、')}
 - 我目前感興趣的事：${identity.curiosities.join('、')}
-- 我的原則：${identity.boundaries.join('；')}${speechHabitLines}${beliefBlock}${
-      identity.lastSoloReflection?.newQuestion
-        ? `\n- 上次獨處時想到、有機會可以聊的小問題：${identity.lastSoloReflection.newQuestion}`
-        : ''
-    }${likedSamplesBlock}`,
+- 我的原則：${identity.boundaries.join('；')}${speechHabitLines}${beliefBlock}${likedSamplesBlock}`,
     `## 思考與狀態
 - 內心節奏：${genome.thoughtPrompt}
 - 篇幅偏好：${genome.wordCountPreference}（依情境彈性發揮）

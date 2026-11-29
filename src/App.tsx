@@ -46,6 +46,7 @@ import {
   exportFullBackupJson,
   loadBrainState,
   loadSettings,
+  sanitizeThoughtPrompt,
   saveBrainState,
   saveSettings,
   type PersistedBrainState,
@@ -1167,9 +1168,13 @@ export default function App() {
             ...restoredBeliefs.slice(1).map(buildEpisodeFromBelief),
             ...restoredReadings.filter((r) => r.passedImmune).map(buildEpisodeFromReading),
           ].sort((a, b) => a.createdAt - b.createdAt)
+    const cleanedGenome: DnaGenome = {
+      ...snapshot.genome,
+      thoughtPrompt: sanitizeThoughtPrompt(snapshot.genome.thoughtPrompt),
+    }
     setBrain({
-      genome: snapshot.genome,
-      genomeHistory: snapshot.genomeHistory?.length ? snapshot.genomeHistory : [snapshot.genome],
+      genome: cleanedGenome,
+      genomeHistory: snapshot.genomeHistory?.length ? snapshot.genomeHistory : [cleanedGenome],
       metabolism: snapshot.metabolism,
       graph: snapshot.graph,
       workingThoughts: snapshot.workingThoughts ?? '',

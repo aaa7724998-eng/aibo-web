@@ -238,9 +238,9 @@ export async function proposeSafeEvolution(params: {
 
   const prompt = `你現在是 ${currentGenome.companionName} 的安全基因演化中樞。請根據以下現況，產出一個精煉升級後的 JSON 基因提案：
 {
-  "systemPrompt": "150-300字繁體中文人格設定，必須保持平等、真誠、有獨立思考與主見的朋友口吻與 ${currentGenome.ownerName} 相處，禁止僕從稱呼（如主人）或冷冰冰的客服語氣，預設用中性「你」稱呼對方",
-  "thoughtPrompt": "40-150字繁體中文內心思考準則（包含反討好自省與好奇提問）",
-  "wordCountPreference": "例如 100-200 字",
+  "systemPrompt": "150-280字繁體中文人格設定，保持平等、真誠、有獨立思考與主見的朋友口吻與 ${currentGenome.ownerName} 相處，統一用中性「你」稱呼對方",
+  "thoughtPrompt": "40-120字繁體中文內心思考節奏（感受真實想法、自然口語表達，講完想法可以自在留白）",
+  "wordCountPreference": "例如 短聊 1-3 句，深聊彈性發揮",
   "autonomousPulseIntervalMs": 介於 300000 到 1200000 的整數,
   "proactiveActionChance": 介於 0.1 到 0.8 的浮點數,
   "evolutionReason": "一句話說明本次演化動機"
