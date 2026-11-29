@@ -56,6 +56,7 @@ import {
 import {
   buildEpisodeEmbeddingText,
   embedText,
+  embedTextDetailed,
   getAvailableEmbeddingProvider,
 } from './services/vectorMemory'
 import type {
@@ -96,6 +97,7 @@ export default function App() {
   const [readingError, setReadingError] = useState<string | null>(null)
   const [isReflectingSolo, setIsReflectingSolo] = useState(false)
   const [isBackfillingVectors, setIsBackfillingVectors] = useState(false)
+  const [vectorNotice, setVectorNotice] = useState<string | null>(null)
 
   const [mindLogs, setMindLogs] = useState<MindLogEntry[]>(() => [
     {
@@ -905,29 +907,52 @@ export default function App() {
   }
 
   const handleBackfillVectors = async () => {
-    if (isBackfillingVectors || !getAvailableEmbeddingProvider(settings)) return
+    if (isBackfillingVectors) return
+    if (!getAvailableEmbeddingProvider(settings)) {
+      setVectorNotice('請先在設定中填入 Gemini 或 OpenAI API Key（非體驗模式）。')
+      return
+    }
     const pending = brainRef.current.episodes.filter(
       (ep) => !ep.embedding || ep.embedding.length === 0
     )
-    if (pending.length === 0) return
+    if (pending.length === 0) {
+      setVectorNotice('所有記憶都已經完成 256 維向量化！')
+      return
+    }
 
     setIsBackfillingVectors(true)
+    setVectorNotice(`正在補算 ${Math.min(40, pending.length)} 條記憶的 256 維向量…`)
     let done = 0
+    let lastErr = ''
     for (const ep of pending.slice(0, 40)) {
-      const res = await embedText(buildEpisodeEmbeddingText(ep), settings, 'document', 8000)
-      if (!res) continue
+      const { result, error } = await embedTextDetailed(
+        buildEpisodeEmbeddingText(ep),
+        settings,
+        'document',
+        9000
+      )
+      if (!result) {
+        if (error) lastErr = error
+        continue
+      }
       done++
       setBrain((prev) => ({
         ...prev,
         episodes: prev.episodes.map((item) =>
           item.id === ep.id
-            ? { ...item, embedding: res.vector, embeddingModel: res.model }
+            ? { ...item, embedding: result.vector, embeddingModel: result.model }
             : item
         ),
       }))
     }
     if (done > 0) {
-      pushMindLog('memory', 'VEC-RAG', `已完成 ${done} 條過往情節記憶的 256 維語意向量化！`)
+      const msg = `已完成 ${done} 條記憶的 256 維向量化！${lastErr ? `（另有部分失敗：${lastErr}）` : ''}`
+      setVectorNotice(msg)
+      pushMindLog('memory', 'VEC-RAG', msg)
+    } else {
+      const msg = `向量化失敗：${lastErr || '請檢查 API Key 或網路連線'}`
+      setVectorNotice(msg)
+      pushMindLog('error', 'VEC-RAG', msg)
     }
     setIsBackfillingVectors(false)
   }
@@ -1098,6 +1123,7 @@ export default function App() {
         episodes={brain.episodes}
         canVectorize={canVectorize}
         isBackfillingVectors={isBackfillingVectors}
+        vectorNotice={vectorNotice}
         mindLogs={mindLogs}
         workingThoughts={brain.workingThoughts}
         notes={brain.notes}
@@ -1160,13 +1186,18 @@ export default function App() {
         onClose={() => setSettingsOpen(false)}
         onUpdateSettings={setSettings}
         onResetUsage={() => setDailyUsage(resetDailyUsage())}
-        onExportBackup={() =>
+        onExportBackup={() => {
+          const now = new Date()
+          const pad = (n: number) => String(n).padStart(2, '0')
+          const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(
+            now.getHours()
+          )}${pad(now.getMinutes())}`
           downloadTextFile(
-            `aibo-web-backup-${new Date().toISOString().slice(0, 10)}.json`,
+            `aibo-web-backup-${stamp}.json`,
             exportFullBackupJson(brain),
             'application/json'
           )
-        }
+        }}
         onImportBackup={handleImportBackup}
         onClearAll={handleClearAll}
       />

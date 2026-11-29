@@ -198,8 +198,9 @@ export function evaluateImmunePass(modelPassed: boolean, immuneCheck: string): b
   if (!modelPassed) return false
   const text = immuneCheck.trim()
   if (!text) return true
+  // Strip negated lists such as "非假新聞或惡作劇", "未發現謠言、假新聞與造假"
   const sanitized = text.replace(
-    /(並非|不是|未發現|沒有|無明顯|非)(任何)?(網路)?(謠言|惡作劇|假新聞|農場文|造假|詐騙|不可信)/g,
+    /(並非|不是|未發現|沒有|無明顯|絕非|非)(任何)?(網路)?(謠言|惡作劇|假新聞|農場文|造假|詐騙|不可信)(([、或與及/]|以及)(網路)?(謠言|惡作劇|假新聞|農場文|造假|詐騙|不可信))*/g,
     ''
   )
   const suspiciousPattern =
@@ -319,7 +320,10 @@ export async function runAutonomousReading(params: {
         : undefined)
     material = await fetchBookToRead(query, excludeTitles)
   } else if (kind === 'anime') {
-    material = await fetchAnimeToExplore(customQuery?.trim(), excludeTitles)
+    const excludeUrls = recentLogs
+      .map((l) => l.sourceUrl)
+      .filter((u): u is string => Boolean(u))
+    material = await fetchAnimeToExplore(customQuery?.trim(), excludeTitles, excludeUrls)
   } else {
     material = await fetchNovelToRead(customQuery?.trim(), excludeTitles)
   }

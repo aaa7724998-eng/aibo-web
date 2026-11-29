@@ -238,9 +238,11 @@ function stripHtmlTags(raw: string): string {
  */
 export async function fetchAnimeToExplore(
   customQuery?: string,
-  excludeTitles: string[] = []
+  excludeTitles: string[] = [],
+  excludeUrls: string[] = []
 ): Promise<FetchedReadingMaterial | null> {
   const excluded = new Set(excludeTitles.map((t) => t.toLowerCase()))
+  const excludedUrlSet = new Set(excludeUrls.map((u) => u.trim().toLowerCase()).filter(Boolean))
   const cleanQuery = customQuery?.trim() || ''
 
   // 1. User specified an anime/manga title -> search Chinese Wikipedia first, then AniList
@@ -289,11 +291,11 @@ export async function fetchAnimeToExplore(
     }
   }
 
-  // 2. Autonomous roaming: 50% live trending seasonal anime from AniList, 50% curated Chinese classics
+  // 2. Autonomous roaming: 55% live trending seasonal anime from AniList, 45% curated Chinese classics
   if (!cleanQuery && Math.random() < 0.55) {
     const trending = await queryAniList(
       `query {
-        Page(perPage: 12) {
+        Page(perPage: 16) {
           media(type: ANIME, sort: TRENDING_DESC, isAdult: false) {
             id siteUrl averageScore episodes seasonYear genres description(asHtml: false)
             title { native romaji english }
@@ -303,10 +305,12 @@ export async function fetchAnimeToExplore(
     )
     const candidates = trending.filter((m) => {
       const label = m.title?.native || m.title?.romaji || ''
+      const urlKey = (m.siteUrl || '').trim().toLowerCase()
       return (
         label &&
         m.description &&
         m.description.length > 50 &&
+        (!urlKey || !excludedUrlSet.has(urlKey)) &&
         !excluded.has(`《${label}》`.toLowerCase()) &&
         !excluded.has(label.toLowerCase())
       )
@@ -329,7 +333,10 @@ export async function fetchAnimeToExplore(
 
   // 3. Curated classics via Traditional Chinese Wikipedia
   const available = CURATED_ANIME_WIKI.filter(
-    (a) => !excluded.has(`《${a.title}》`.toLowerCase()) && !excluded.has(a.title.toLowerCase())
+    (a) =>
+      !excluded.has(`《${a.title}》`.toLowerCase()) &&
+      !excluded.has(a.title.toLowerCase()) &&
+      !excludedUrlSet.has(`https://zh.wikipedia.org/wiki/${encodeURIComponent(a.title)}`.toLowerCase())
   )
   const pool = available.length > 0 ? available : CURATED_ANIME_WIKI
   const chosen = pool[Math.floor(Math.random() * pool.length)]

@@ -35,6 +35,7 @@ interface MindDrawerProps {
   episodes: EpisodicMemory[]
   canVectorize: boolean
   isBackfillingVectors: boolean
+  vectorNotice?: string | null
   mindLogs: MindLogEntry[]
   workingThoughts: string
   notes: ResearchNote[]
@@ -206,6 +207,7 @@ export function MindDrawer({
   episodes,
   canVectorize,
   isBackfillingVectors,
+  vectorNotice,
   mindLogs,
   workingThoughts,
   notes,
@@ -381,6 +383,16 @@ export function MindDrawer({
                 <p style={{ margin: 0, fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
                   每條情節壓成 1 行高密度符號碼（保留人名、因果 <code>&gt;</code>、引句 <code>q:</code>、情緒 <code>f=</code>）並自動計算 <strong>256 維語意向量</strong>。就算你換句話說完全不提關鍵字，她也能用餘弦相似度瞬間聯想喚醒！
                 </p>
+                {vectorNotice && (
+                  <div
+                    style={{
+                      fontSize: 11.5,
+                      color: vectorNotice.includes('失敗') ? 'var(--danger)' : 'var(--accent)',
+                    }}
+                  >
+                    {vectorNotice}
+                  </div>
+                )}
               </div>
 
               {episodes.length === 0 ? (

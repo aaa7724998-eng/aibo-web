@@ -262,6 +262,12 @@ describe('Autonomous Reading Engine (News / Books / Novels)', () => {
     expect(
       evaluateImmunePass(true, '來源屬於維基百科中性客觀條目，未發現假新聞或惡意煽動。')
     ).toBe(true)
+    expect(
+      evaluateImmunePass(
+        true,
+        '來源為 AniList 本季熱門新番資訊與串流平台官方簡介，確認是正規動畫續作，非假新聞或惡作劇。'
+      )
+    ).toBe(true)
     expect(evaluateImmunePass(false, '來源可信')).toBe(false)
   })
 
@@ -377,6 +383,17 @@ Dialogue: 0,0:00:10.00,0:00:13.00,Default,,0,0,0,,{\\an8}我們再去看看半�
     expect(sanitizeDslLine('cris:likes_pour_over', 'chat', '咖啡', new Date(2026, 10, 29).getTime())).toContain(
       '@11/29#chat[咖啡]:'
     )
+    expect(
+      sanitizeDslLine('@today#chat[自由定義]:cris:free', 'chat', '自由', new Date(2026, 10, 29).getTime())
+    ).toBe('@11/29#chat[自由定義]:cris:free')
+    expect(
+      sanitizeDslLine(
+        '@01/11#anime[魔法少女小圓:01-12]:dark_truth',
+        'anime',
+        '小圓',
+        new Date(2026, 10, 29).getTime()
+      )
+    ).toBe('@11/29#anime[魔法少女小圓:01-12]:dark_truth')
 
     const episodes = Array.from({ length: 18 }, (_, i) => ({
       id: `ep-${i}`,

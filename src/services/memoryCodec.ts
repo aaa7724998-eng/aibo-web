@@ -31,6 +31,7 @@ export function sanitizeDslLine(
   fallbackSubject: string,
   timestamp = Date.now()
 ): string {
+  const dateTag = formatShortDate(timestamp)
   const oneLine = raw
     .replace(/[\r\n]+/g, ' ')
     .replace(/\s+/g, ' ')
@@ -38,11 +39,17 @@ export function sanitizeDslLine(
     .slice(0, 190)
 
   if (!oneLine) {
-    return `@${formatShortDate(timestamp)}#${kind}[${fallbackSubject.slice(0, 20)}]:noted`
+    return `@${dateTag}#${kind}[${fallbackSubject.slice(0, 20)}]:noted`
   }
 
-  if (oneLine.startsWith('@')) return oneLine
-  return `@${formatShortDate(timestamp)}#${kind}[${fallbackSubject.slice(0, 20)}]:${oneLine}`
+  // Normalize LLM-invented prefixes like "@today#chat[...]", "@now#chat[...]", "@01/11#anime[...]", "@novel[...]"
+  const bracketMatch = oneLine.match(/^@[^[\s:]*(\[[^\]]+\]:?.*)$/)
+  if (bracketMatch) {
+    return `@${dateTag}#${kind}${bracketMatch[1]}`
+  }
+
+  const stripped = oneLine.replace(/^@[^:\s]*:/, '').trim()
+  return `@${dateTag}#${kind}[${fallbackSubject.slice(0, 20)}]:${stripped}`
 }
 
 /**
