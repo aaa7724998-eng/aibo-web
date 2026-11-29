@@ -101,7 +101,7 @@ export function EvolutionModal({
         wordCountPreference: wordPref,
         autonomousPulseIntervalMs: pulseMin * 60_000,
         proactiveActionChance: proactiveChance,
-        evolutionReason: '主人手動微調遺傳設定',
+        evolutionReason: '手動微調遺傳基因設定',
         updatedAt: Date.now(),
       },
       genome
@@ -211,7 +211,7 @@ export function EvolutionModal({
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div>
                   <label htmlFor="dna-owner-name" className="field-label">
-                    主人稱呼
+                    朋友稱呼
                   </label>
                   <input
                     id="dna-owner-name"

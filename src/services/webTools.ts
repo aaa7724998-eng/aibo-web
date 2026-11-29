@@ -152,41 +152,50 @@ export async function fetchLiveWorldNews(
   return null
 }
 
-const CURATED_BOOKS = [
-  '人類大歷史',
-  '思考，快與慢',
-  '原子習慣',
-  '被討厭的勇氣',
-  '心流',
-  '設計的心理學',
-  '蘇菲的世界',
-  '活出意義來',
-  '自私的基因',
-  '哥德爾、埃舍爾、巴赫',
+const CURATED_BOOKS: Array<{ title: string; tags: string[] }> = [
+  { title: '人類大歷史', tags: ['歷史', '文明', '社會', '人類', '權力'] },
+  { title: '思考，快與慢', tags: ['思考', '直覺', '理性', '決策', '偏見', '判斷'] },
+  { title: '原子習慣', tags: ['習慣', '自律', '效率', '日常', '行動'] },
+  { title: '被討厭的勇氣', tags: ['人際', '界線', '討好', '友誼', '自我', '孤獨'] },
+  { title: '心流', tags: ['專注', '靈感', '效率', '創作', '節奏', '幸福'] },
+  { title: '設計的心理學', tags: ['設計', '觀察', '生活', '細節', '互動'] },
+  { title: '蘇菲的世界', tags: ['哲學', '存在', '意識', '獨立思考', '世界'] },
+  { title: '活出意義來', tags: ['意義', '痛苦', '記憶', '自由', '情緒'] },
+  { title: '自私的基因', tags: ['演化', '生命', '基因', '自然', '合作'] },
+  { title: '哥德爾、埃舍爾、巴赫', tags: ['AI', '意識', '邏輯', '自我', '系統'] },
+  { title: '烏合之眾', tags: ['群眾', '八卦', '謠言', '媒體', '心理', '資訊'] },
+  { title: '槍炮、病菌與鋼鐵', tags: ['文明', '世界', '地理', '歷史'] },
+  { title: '反脆弱', tags: ['風險', '不確定', '成長', '錯誤', '系統'] },
 ]
 
 /**
  * Finds a real book & deep reading material via Open Library + Wikipedia Extracts.
+ * Avoids passing raw question sentences into general Wikipedia search (which often returns biographies).
  */
 export async function fetchBookToRead(
   topicHint?: string,
   excludeTitles: string[] = []
 ): Promise<FetchedReadingMaterial | null> {
   const excluded = new Set(excludeTitles.map((t) => t.toLowerCase()))
-  const cleanHint = topicHint?.trim()
+  const cleanHint = topicHint?.trim() || ''
+  const isQuestionOrLongSentence = cleanHint.length > 16 || /[？?]/.test(cleanHint)
 
-  if (cleanHint) {
-    const searchHits = await searchWikipedia(cleanHint)
-    if (searchHits.length > 0) {
-      const isLatin = /^[a-zA-Z0-9\s,.:?_-]+$/.test(cleanHint)
-      const ext = await fetchWikipediaExtract(searchHits[0].title, isLatin ? 'en' : 'zh', 1300)
-      if (ext) return { ...ext, authorOrSource: `深度閱讀 · ${ext.authorOrSource}` }
+  // 1. If user explicitly entered a concise book title or keyword, search books directly
+  if (cleanHint && !isQuestionOrLongSentence) {
+    const isLatin = /^[a-zA-Z0-9\s,.:?_-]+$/.test(cleanHint)
+    const searchHits = await searchWikipedia(isLatin ? `${cleanHint} book` : `${cleanHint} 書籍`)
+    const bookHit =
+      searchHits.find((h) => /書|著作|出版|作者|暢銷|小說|哲學|心理|作品|book|novel/i.test(`${h.title} ${h.snippet}`)) ??
+      searchHits[0]
+    if (bookHit) {
+      const ext = await fetchWikipediaExtract(bookHit.title, isLatin ? 'en' : 'zh', 1300)
+      if (ext) return { ...ext, title: `《${ext.title}》`, authorOrSource: `深度閱讀 · ${ext.authorOrSource}` }
     }
 
     const ol = await fetchJsonWithTimeout<{
       docs?: Array<{ title?: string; author_name?: string[]; first_publish_year?: number; subject?: string[] }>
     }>(`https://openlibrary.org/search.json?q=${encodeURIComponent(cleanHint)}&limit=4`, 7000)
-    const doc = ol?.docs?.find((d) => d.title && !excluded.has(d.title.toLowerCase()))
+    const doc = ol?.docs?.find((d) => d.title && !excluded.has(`《${d.title}》`.toLowerCase()))
     if (doc?.title) {
       return {
         title: `《${doc.title}》`,
@@ -200,15 +209,32 @@ export async function fetchBookToRead(
     }
   }
 
-  // Pick from curated non-fiction & philosophy books with full Chinese Wikipedia overview
-  const available = CURATED_BOOKS.filter((b) => !excluded.has(`《${b}》`.toLowerCase()) && !excluded.has(b.toLowerCase()))
+  // 2. Match curated real books by thematic tags if we have a curiosity/question hint
+  const available = CURATED_BOOKS.filter(
+    (b) => !excluded.has(`《${b.title}》`.toLowerCase()) && !excluded.has(b.title.toLowerCase())
+  )
   const pool = available.length > 0 ? available : CURATED_BOOKS
-  const chosen = pool[Math.floor(Math.random() * pool.length)]
-  const ext = await fetchWikipediaExtract(chosen, 'zh', 1400)
+
+  let chosen = pool[Math.floor(Math.random() * pool.length)]
+  if (cleanHint) {
+    const scored = pool
+      .map((book) => ({
+        book,
+        score: book.tags.reduce((acc, tag) => (cleanHint.includes(tag) ? acc + 1 : acc), 0),
+      }))
+      .filter((s) => s.score > 0)
+      .sort((a, b) => b.score - a.score)
+
+    if (scored.length > 0) {
+      chosen = scored[Math.floor(Math.random() * Math.min(2, scored.length))].book
+    }
+  }
+
+  const ext = await fetchWikipediaExtract(chosen.title, 'zh', 1400)
   if (ext) {
     return {
       title: `《${ext.title}》`,
-      authorOrSource: '深度書單 · 維基導讀',
+      authorOrSource: '深度書單 · 書籍導讀',
       sourceUrl: ext.sourceUrl,
       excerpt: ext.excerpt,
     }

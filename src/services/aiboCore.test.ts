@@ -250,4 +250,18 @@ describe('Autonomous Reading Engine (News / Books / Novels)', () => {
     expect(res.log?.shareOpener.length).toBeGreaterThan(10)
     expect(res.graphLinks.length).toBeGreaterThan(0)
   })
+
+  it('prevents immuneCheck / passedImmune contradiction when flagging hoaxes or rumors', async () => {
+    const { evaluateImmunePass } = await import('./readingEngine')
+    expect(
+      evaluateImmunePass(
+        true,
+        '這則新聞看起來像網路謠言或惡作劇，缺乏官方公告與主流媒體證實。'
+      )
+    ).toBe(false)
+    expect(
+      evaluateImmunePass(true, '來源屬於維基百科中性客觀條目，未發現假新聞或惡意煽動。')
+    ).toBe(true)
+    expect(evaluateImmunePass(false, '來源可信')).toBe(false)
+  })
 })

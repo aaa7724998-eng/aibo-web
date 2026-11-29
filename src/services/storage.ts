@@ -148,8 +148,23 @@ function mergeBrainState(
   base: PersistedBrainState,
   saved: Partial<PersistedBrainState>
 ): PersistedBrainState {
+  let mergedGenome = saved.genome ? { ...base.genome, ...saved.genome } : base.genome
+
+  // Auto-migrate untouched legacy v1 genome ("專屬於主人") to equal-friend defaults
+  if (
+    mergedGenome.version === 1 &&
+    mergedGenome.systemPrompt.includes('專屬於主人')
+  ) {
+    mergedGenome = {
+      ...mergedGenome,
+      systemPrompt: base.genome.systemPrompt.replaceAll('cris', mergedGenome.ownerName || 'cris'),
+      thoughtPrompt: base.genome.thoughtPrompt,
+      evolutionReason: base.genome.evolutionReason,
+    }
+  }
+
   return {
-    genome: saved.genome ? { ...base.genome, ...saved.genome } : base.genome,
+    genome: mergedGenome,
     genomeHistory:
       Array.isArray(saved.genomeHistory) && saved.genomeHistory.length > 0
         ? saved.genomeHistory
@@ -157,7 +172,9 @@ function mergeBrainState(
     metabolism: saved.metabolism ? { ...base.metabolism, ...saved.metabolism } : base.metabolism,
     graph: saved.graph && Array.isArray(saved.graph.nodes) ? saved.graph : base.graph,
     workingThoughts:
-      typeof saved.workingThoughts === 'string' ? saved.workingThoughts : base.workingThoughts,
+      typeof saved.workingThoughts === 'string'
+        ? saved.workingThoughts.replace(/主人/g, mergedGenome.ownerName || '朋友')
+        : base.workingThoughts,
     notes: Array.isArray(saved.notes) ? saved.notes : base.notes,
     messages: Array.isArray(saved.messages) ? saved.messages : base.messages,
     identity: saved.identity ? { ...base.identity, ...saved.identity } : base.identity,

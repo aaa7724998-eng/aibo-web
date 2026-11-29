@@ -452,6 +452,9 @@ export function CultivationPanel({
                       <span className={`reading-kind-pill kind-${log.kind}`}>
                         {READING_KIND_META[log.kind].label}
                       </span>
+                      {!log.passedImmune && (
+                        <span className="reading-kind-pill kind-novel">待查證</span>
+                      )}
                       <strong style={{ fontSize: 14 }}>{log.title}</strong>
                     </div>
                     <button

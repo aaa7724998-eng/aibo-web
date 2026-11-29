@@ -162,6 +162,20 @@ function extractJsonObject(raw: string): Record<string, unknown> | null {
   }
 }
 
+/**
+ * Ensures immuneCheck text and passedImmune boolean never contradict each other
+ * (e.g. flagging a Wikipedia hoax/rumor as suspicious while still marking passedImmune: true).
+ */
+export function evaluateImmunePass(modelPassed: boolean, immuneCheck: string): boolean {
+  if (!modelPassed) return false
+  const text = immuneCheck.trim()
+  if (!text) return true
+  // Strip explicit negations like "非謠言", "並非惡作劇", "未發現假新聞", "無謠言" before checking red flags
+  const sanitized = text.replace(/(並非|不是|未發現|沒有|無明顯|非)(任何)?(網路)?(謠言|惡作劇|假新聞|農場文|造假|詐騙|不可信)/g, '')
+  const suspiciousPattern = /(像|疑似|懷疑|可能為|可能是|屬於)?(網路謠言|謠言|惡作劇|假新聞|農場文|疑似造假|不可信|缺乏.*證實|無官方.*證實|未經證實)/
+  return !suspiciousPattern.test(sanitized)
+}
+
 export interface AutonomousReadingResult {
   ok: boolean
   log?: ReadingLog
@@ -323,10 +337,10 @@ ${material.excerpt.slice(0, 1400)}
 請完成「資訊免疫檢查 → 個人化深度心得 → 帶回交友模式的自然分享開場白」，輸出單一合法 JSON 物件：
 {
   "titleZh": "精準好讀的繁體中文標題（若原標題是英文新聞，請譯成自然流暢的繁體中文標題）",
-  "passedImmune": true 或 false（判斷內容是否健康、非極端仇恨／詐騙／垃圾農場文）,
+  "passedImmune": true 或 false（嚴格一致：若妳在 immuneCheck 裡覺得內容疑似謠言、惡作劇、假新聞、農場文或未經證實，就必須填 false，絕不可一邊懷疑是假新聞一邊填 true！）,
   "immuneCheck": "1 句話說明妳怎麼檢視這份來源的可信度、立場或性質",
   "reflection": "3-4 句真誠、有個人角度的繁體中文閱讀心得（禁止官腔、禁止條列式機器總結，像自己寫在書頁邊緣的筆記）",
-  "shareOpener": "1-2 句下次在交友模式跟朋友 ${genome.ownerName} 聊天時，很自然帶起這篇閱讀話題的開場白（要像真實朋友分享剛看完的東西並反問對方想法）",
+  "shareOpener": "1-2 句下次在交友模式跟朋友 ${genome.ownerName} 聊天時，很自然帶起這篇閱讀話題的開場白（預設統一用中性「你」稱呼對方，不要用「妳」）",
   "keyword": "2-8 字核心概念詞（給海馬體記憶圖譜連線用）",
   "newCuriosity": "（選填）看完這篇延伸出的下一個小好奇（<=16字），沒有就留空字串",
   "newBelief": null 或 {
@@ -370,6 +384,11 @@ ${material.excerpt.slice(0, 1400)}
       typeof parsed.titleZh === 'string' && parsed.titleZh.trim()
         ? parsed.titleZh.trim()
         : material.title
+    const immuneCheckText =
+      typeof parsed.immuneCheck === 'string' && parsed.immuneCheck.trim()
+        ? parsed.immuneCheck.trim()
+        : '已檢視來源脈絡並保留獨立判斷。'
+    const passedImmune = evaluateImmunePass(parsed.passedImmune !== false, immuneCheckText)
 
     const log: ReadingLog = {
       id: createId('read'),
@@ -379,11 +398,8 @@ ${material.excerpt.slice(0, 1400)}
       authorOrSource: material.authorOrSource,
       sourceUrl: material.sourceUrl,
       excerpt: material.excerpt.slice(0, 320),
-      immuneCheck:
-        typeof parsed.immuneCheck === 'string' && parsed.immuneCheck.trim()
-          ? parsed.immuneCheck.trim()
-          : '已檢視來源脈絡並保留獨立判斷。',
-      passedImmune: parsed.passedImmune !== false,
+      immuneCheck: immuneCheckText,
+      passedImmune,
       reflection: parsed.reflection.trim(),
       shareOpener:
         typeof parsed.shareOpener === 'string' && parsed.shareOpener.trim()

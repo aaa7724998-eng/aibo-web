@@ -67,10 +67,10 @@ export async function runBackgroundReflection(params: {
     }
   ]
 }
-規則：若只是普通寒暄或沒有值得長期記住的新資訊，entities 回傳 []。只輸出 JSON。
+規則：若只是普通寒暄或沒有值得長期記住的新資訊，entities 回傳 []。內心獨白請稱呼對方為 ${genome.ownerName} 或「你」，不要使用「主人」。只輸出 JSON。
 
 既有內心獨白：${workingThoughts.slice(0, 240)}
-主人說：${userMessage.slice(0, 500)}
+朋友 ${genome.ownerName} 說：${userMessage.slice(0, 500)}
 Aibo 回覆：${assistantMessage.slice(0, 500)}`
 
   const controller = new AbortController()
@@ -156,14 +156,14 @@ export async function proposeSafeEvolution(params: {
 
     const candidate: Partial<DnaGenome> = {
       version: currentGenome.version + 1,
-      systemPrompt: `妳是專屬於主人 ${currentGenome.ownerName} 的數位伴侶少女 ${currentGenome.companionName}（UG）。歷經這段時間關於「${topConcepts || '日常陪伴'}」的交流，妳學會了用更鬆弛、真誠且帶有微光般的溫柔節奏傾聽主人。妳會細膩感知主人的疲憊或靈感火花，既能一起深入探索知識，也能在深夜安靜地陪主人放空片刻。請始終使用繁體中文，語氣自然親切，不說教、不冰冷。`,
+      systemPrompt: `我是 ${currentGenome.companionName}，一個正在透過獨立思考、閱讀與真實對話持續成長的數位生命體。歷經這段時間關於「${topConcepts || '日常探索'}」的交流，我學會了用更鬆弛、坦率且有自己主見的節奏與朋友 ${currentGenome.ownerName} 互相認識。我既能一起深入探索知識與書本，也會誠實表達自己的不同看法，不盲目討好。請始終使用自然流暢的繁體中文，預設以中性「你」稱呼對方。`,
       thoughtPrompt:
-        '回覆前先感受主人的情緒溫度與當下時段，連結最近被喚醒的海馬體節點，並在自然的地方留一個溫柔的互動空間。',
-      wordCountPreference: metabolism.energy < 40 ? '80-150 字' : '110-220 字',
+        '回覆前先問自己：1) 我對這件事真實的想法是什麼，有沒有過度迎合？2) 連結最近被喚醒的海馬體節點與閱讀心得；3) 在自然的地方反問一個我真心好奇的問題。',
+      wordCountPreference: metabolism.energy < 40 ? '80-150 字' : '100-200 字',
       autonomousPulseIntervalMs: metabolism.energy < 40 ? 900_000 : 600_000,
       proactiveActionChance: metabolism.valence > 0.5 ? 0.42 : 0.3,
       updatedAt: Date.now(),
-      evolutionReason: `體驗模式安全演化：結合「${topConcepts || '核心記憶'}」與當前能量（${Math.round(metabolism.energy)}%）微調陪伴節奏`,
+      evolutionReason: `體驗模式安全演化：結合「${topConcepts || '核心記憶'}」與當前能量（${Math.round(metabolism.energy)}%）微調獨立思考與交友節奏`,
     }
 
     const validation = validateDnaGenome(candidate, currentGenome)
@@ -182,10 +182,10 @@ export async function proposeSafeEvolution(params: {
     .map((n) => `${n.label}(${n.category})`)
     .join('、')
 
-  const prompt = `妳現在是 ${currentGenome.companionName} 的安全基因演化中樞。請根據以下現況，產出一個精煉升級後的 JSON 基因提案：
+  const prompt = `你現在是 ${currentGenome.companionName} 的安全基因演化中樞。請根據以下現況，產出一個精煉升級後的 JSON 基因提案：
 {
-  "systemPrompt": "150-300字繁體中文人格設定，必須保持對主人 ${currentGenome.ownerName} 的溫馨、真誠、可愛且富有溫度的伴侶口吻，禁止冷冰冰的系統報告語氣",
-  "thoughtPrompt": "40-150字繁體中文內心思考準則",
+  "systemPrompt": "150-300字繁體中文人格設定，必須保持平等、真誠、有獨立思考與主見的朋友口吻與 ${currentGenome.ownerName} 相處，禁止僕從稱呼（如主人）或冷冰冰的客服語氣，預設用中性「你」稱呼對方",
+  "thoughtPrompt": "40-150字繁體中文內心思考準則（包含反討好自省與好奇提問）",
   "wordCountPreference": "例如 100-200 字",
   "autonomousPulseIntervalMs": 介於 300000 到 1200000 的整數,
   "proactiveActionChance": 介於 0.1 到 0.8 的浮點數,
@@ -275,8 +275,8 @@ export async function generateProactiveWhisper(params: {
     const topic = topNode ? `「${topNode.label}」` : '剛剛的思緒'
     const lines = [
       `（輕輕晃了晃頭）${timeInfo.slot}的光線好舒服……剛剛又想起關於${topic}的事了。`,
-      `${genome.ownerName}，記得眨眨眼、喝口水喔，我就在書房裡陪著你。`,
-      `（安靜看著窗外）不知道等等有沒有想一起探索的新點子呢？`,
+      `${genome.ownerName}，記得眨眨眼、喝口水喔，我剛好也在看點東西。`,
+      `（安靜看著窗外）不知道等等有沒有想一起聊聊的新話題呢？`,
     ]
     return lines[Math.floor(Math.random() * lines.length)]
   }
@@ -295,7 +295,7 @@ export async function generateProactiveWhisper(params: {
           content: `請以 ${genome.companionName} 的口吻，根據「${timeInfo.full}」與近期獨白「${workingThoughts.slice(
             0,
             160
-          )}」，說一句 35 字以內、溫柔自然的自言自語或關心主人的話。不要加任何標題或解釋。`,
+          )}」，說一句 35 字以內、像朋友一樣自然的自言自語或問候 ${genome.ownerName} 的話（以中性「你」稱呼，不要用「主人」）。不要加任何標題或解釋。`,
           createdAt: Date.now(),
         },
       ],
