@@ -25,6 +25,7 @@ import {
   toggleNodeTier,
   upsertEntityLinks,
 } from './services/hippocampus'
+import { buildEpisodeFromBelief, buildEpisodeFromReading } from './services/memoryCodec'
 import {
   getTimeContext,
   recoverMetabolism,
@@ -252,6 +253,7 @@ export default function App() {
             identity: brainRef.current.identity,
             beliefs: brainRef.current.beliefs,
             readingLogs: brainRef.current.readingLogs,
+            episodes: brainRef.current.episodes,
             metabolism: brainRef.current.metabolism,
             graph: brainRef.current.graph,
             workingThoughts: brainRef.current.workingThoughts,
@@ -269,6 +271,7 @@ export default function App() {
               setBrain((prev) => ({
                 ...prev,
                 beliefs: [...prev.beliefs, belief],
+                episodes: [...prev.episodes, buildEpisodeFromBelief(belief)],
                 identity: {
                   ...prev.identity,
                   antiSycophancyScore: Math.min(100, prev.identity.antiSycophancyScore + 3),
@@ -343,7 +346,7 @@ export default function App() {
             assistantMessage: finalSpeech,
             workingThoughts: brainRef.current.workingThoughts,
           }).then((reflected) => {
-            if (reflected.links.length > 0 || reflected.updatedThought) {
+            if (reflected.links.length > 0 || reflected.updatedThought || reflected.episode) {
               setBrain((prev) => ({
                 ...prev,
                 graph:
@@ -351,7 +354,11 @@ export default function App() {
                     ? upsertEntityLinks(prev.graph, reflected.links, reflected.summary)
                     : prev.graph,
                 workingThoughts: reflected.updatedThought || prev.workingThoughts,
+                episodes: reflected.episode ? [...prev.episodes, reflected.episode] : prev.episodes,
               }))
+              if (reflected.episode) {
+                pushMindLog('memory', 'MEM-DSL', `壓縮封存情節：${reflected.episode.dsl}`)
+              }
               if (reflected.links.length > 0) {
                 pushMindLog(
                   'memory',
@@ -466,6 +473,7 @@ export default function App() {
       setBrain((prev) => ({
         ...prev,
         beliefs: [...prev.beliefs, createdBelief],
+        episodes: [...prev.episodes, buildEpisodeFromBelief(createdBelief)],
         graph:
           res.graphLinks.length > 0
             ? upsertEntityLinks(prev.graph, res.graphLinks, `自主思辨：${createdBelief.topic}`)
@@ -537,6 +545,9 @@ export default function App() {
 
     if (res.ok && res.log) {
       const createdLog = res.log
+      const compressedEpisode = createdLog.passedImmune
+        ? buildEpisodeFromReading(createdLog)
+        : undefined
       setActiveExpression(createdLog.passedImmune ? '4OAO' : '5QAQ')
       setCaption(`看完${READING_KIND_META[createdLog.kind].short}「${createdLog.title.slice(0, 18)}」，寫好了心得！`)
       pushMindLog(
@@ -544,10 +555,14 @@ export default function App() {
         'READ_LOG',
         `[${READING_KIND_META[createdLog.kind].label}] ${createdLog.title}\n理由：${createdLog.decisionReason}\n心得：${createdLog.reflection}`
       )
+      if (compressedEpisode) {
+        pushMindLog('memory', 'MEM-DSL', `壓縮封存書架記憶：${compressedEpisode.dsl}`)
+      }
       setBrain((prev) => ({
         ...prev,
         readingLogs: [...prev.readingLogs, createdLog],
         beliefs: res.newBelief ? [...prev.beliefs, res.newBelief] : prev.beliefs,
+        episodes: compressedEpisode ? [...prev.episodes, compressedEpisode] : prev.episodes,
         graph:
           res.graphLinks.length > 0
             ? upsertEntityLinks(
@@ -799,6 +814,15 @@ export default function App() {
     stopGeneration()
     stopSparring()
     const defaults = createDefaultBrainState()
+    const restoredReadings = snapshot.readingLogs ?? []
+    const restoredBeliefs = snapshot.beliefs ?? defaults.beliefs
+    const restoredEpisodes =
+      snapshot.episodes && snapshot.episodes.length > 0
+        ? snapshot.episodes
+        : [
+            ...restoredBeliefs.slice(1).map(buildEpisodeFromBelief),
+            ...restoredReadings.filter((r) => r.passedImmune).map(buildEpisodeFromReading),
+          ].sort((a, b) => a.createdAt - b.createdAt)
     setBrain({
       genome: snapshot.genome,
       genomeHistory: snapshot.genomeHistory?.length ? snapshot.genomeHistory : [snapshot.genome],
@@ -808,9 +832,10 @@ export default function App() {
       notes: snapshot.notes ?? [],
       messages: snapshot.messages ?? [],
       identity: snapshot.identity ?? defaults.identity,
-      beliefs: snapshot.beliefs ?? defaults.beliefs,
+      beliefs: restoredBeliefs,
       sparringMessages: snapshot.sparringMessages ?? [],
-      readingLogs: snapshot.readingLogs ?? [],
+      readingLogs: restoredReadings,
+      episodes: restoredEpisodes,
     })
     pushMindLog('thought', 'RESTORE', '已從 JSON 快照還原完整大腦狀態。')
   }
@@ -977,6 +1002,7 @@ export default function App() {
       <MindDrawer
         isOpen={mindOpen}
         graph={brain.graph}
+        episodes={brain.episodes}
         mindLogs={mindLogs}
         workingThoughts={brain.workingThoughts}
         notes={brain.notes}
@@ -996,6 +1022,12 @@ export default function App() {
         }
         onDeleteNode={(nodeId: string) =>
           setBrain((prev) => ({ ...prev, graph: deleteNodeById(prev.graph, nodeId) }))
+        }
+        onDeleteEpisode={(episodeId: string) =>
+          setBrain((prev) => ({
+            ...prev,
+            episodes: prev.episodes.filter((ep) => ep.id !== episodeId),
+          }))
         }
         onRunDecay={() => {
           setBrain((prev) => ({ ...prev, graph: decayMemory(prev.graph) }))

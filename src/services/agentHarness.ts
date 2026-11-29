@@ -4,6 +4,7 @@ import type {
   AgentActivity,
   BeliefConfidence,
   DnaGenome,
+  EpisodicMemory,
   ExpressionId,
   HippocampusGraph,
   MemoryTier,
@@ -16,6 +17,7 @@ import type {
 } from '../types/aibo'
 import { createId } from '../utils/id'
 import { queryMemories, type EntityRelationInput } from './hippocampus'
+import { MEMORY_DSL_LEGEND, recallEpisodicMemories } from './memoryCodec'
 import { getTimeContext } from './metabolism'
 import { searchWikipedia } from './webTools'
 
@@ -47,6 +49,7 @@ export interface AgentContext {
   identity: SelfIdentity
   beliefs: SelfBelief[]
   readingLogs?: ReadingLog[]
+  episodes?: EpisodicMemory[]
   metabolism: MetabolismState
   graph: HippocampusGraph
   workingThoughts: string
@@ -157,6 +160,7 @@ export function buildAiboSystemPrompt(ctx?: AgentContext): string {
     identity,
     beliefs,
     readingLogs = [],
+    episodes = [],
     metabolism,
     graph,
     workingThoughts,
@@ -210,6 +214,24 @@ ${beliefSection}${
 
   if (workingThoughts.trim()) {
     sections.push(`## 最近的內心獨白\n${workingThoughts.trim().slice(0, 380)}`)
+  }
+
+  // High-Density AI-Native Episodic Memory DSL (up to 10 recalled + 10 recent = 20 crystal-clear memories!)
+  const { recent: recentEpisodes, recalled: recalledEpisodes } = recallEpisodicMemories(
+    episodes,
+    latestUserText,
+    10,
+    10
+  )
+  if (recalledEpisodes.length > 0 || recentEpisodes.length > 0) {
+    const dslBlocks: string[] = [MEMORY_DSL_LEGEND]
+    if (recalledEpisodes.length > 0) {
+      dslBlocks.push(`[RECALLED]\n${recalledEpisodes.map((e) => e.dsl).join('\n')}`)
+    }
+    if (recentEpisodes.length > 0) {
+      dslBlocks.push(`[RECENT]\n${recentEpisodes.map((e) => e.dsl).join('\n')}`)
+    }
+    sections.push(`## 我的高密度情節記憶庫（內部壓縮碼，對朋友說話時請自然還原成繁體中文，勿輸出符號）\n${dslBlocks.join('\n')}`)
   }
 
   const { recent: recentReadings, recalled: recalledReadings } = recallRelevantReadings(
@@ -484,8 +506,25 @@ export async function executeAiboTool(
   if (toolName === 'search_memory') {
     const query = typeof args.query === 'string' ? args.query.trim() : ''
     const result = queryMemories(ctx.graph, query, 6)
-    const { recalled, recent } = recallRelevantReadings(ctx.readingLogs ?? [], query, 0, 4)
-    const matchedReads = query ? recalled : recent.slice(-3)
+    const { recalled: readRecalled, recent: readRecent } = recallRelevantReadings(
+      ctx.readingLogs ?? [],
+      query,
+      0,
+      4
+    )
+    const { recalled: epRecalled, recent: epRecent } = recallEpisodicMemories(
+      ctx.episodes ?? [],
+      query,
+      0,
+      6
+    )
+    const matchedReads = query ? readRecalled : readRecent.slice(-3)
+    const matchedEps = query ? epRecalled : epRecent.slice(-5)
+
+    const epText =
+      matchedEps.length > 0
+        ? `\n高密度情節記憶（MEM-DSL）：\n${matchedEps.map((e) => e.dsl).join('\n')}`
+        : ''
     const readingText =
       matchedReads.length > 0
         ? `\n相關閱讀／追番筆記：\n${matchedReads
@@ -498,22 +537,23 @@ export async function executeAiboTool(
             .join('\n')}`
         : ''
 
+    const totalHits = result.nodes.length + matchedReads.length + matchedEps.length
     ctx.onActivity({
       id: createId('act'),
       type: 'memory_searched',
-      label: `回憶：「${query || '核心'}」（${result.nodes.length + matchedReads.length} 筆）`,
+      label: `回憶：「${query || '核心'}」（${totalHits} 筆）`,
     })
     ctx.onMindLog(
       'memory',
       'RAG',
-      `擴散激活檢索「${query}」，命中 ${result.nodes.length} 個神經元、${matchedReads.length} 篇書架筆記`
+      `擴散激活檢索「${query}」，命中 ${result.nodes.length} 個神經元、${matchedEps.length} 條壓縮情節、${matchedReads.length} 篇書架筆記`
     )
     return {
       ok: true,
-      count: result.nodes.length + matchedReads.length,
+      count: totalHits,
       summary:
-        `${result.formattedPrompt || ''}${readingText}`.trim() ||
-        '未找到高度相關的封存節點或閱讀筆記。',
+        `${result.formattedPrompt || ''}${epText}${readingText}`.trim() ||
+        '未找到高度相關的封存節點或記憶。',
     }
   }
 

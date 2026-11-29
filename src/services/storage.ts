@@ -12,6 +12,7 @@ import type {
   AppSettings,
   ChatMessage,
   DnaGenome,
+  EpisodicMemory,
   HippocampusGraph,
   MetabolismState,
   ProviderId,
@@ -20,6 +21,7 @@ import type {
   SelfBelief,
   SelfIdentity,
 } from '../types/aibo'
+import { buildEpisodeFromBelief, buildEpisodeFromReading } from './memoryCodec'
 
 const SETTINGS_KEY = 'aibo_web_settings_v1'
 const DB_NAME = 'aibo_web_db_v1'
@@ -37,6 +39,7 @@ export interface PersistedBrainState {
   beliefs: SelfBelief[]
   sparringMessages: ChatMessage[]
   readingLogs: ReadingLog[]
+  episodes: EpisodicMemory[]
 }
 
 export function createDefaultBrainState(): PersistedBrainState {
@@ -52,6 +55,7 @@ export function createDefaultBrainState(): PersistedBrainState {
     beliefs: createInitialBeliefs(),
     sparringMessages: [],
     readingLogs: [],
+    episodes: [],
   }
 }
 
@@ -163,6 +167,19 @@ function mergeBrainState(
     }
   }
 
+  const readingLogs = Array.isArray(saved.readingLogs) ? saved.readingLogs : base.readingLogs
+  const beliefs = Array.isArray(saved.beliefs) ? saved.beliefs : base.beliefs
+  let episodes: EpisodicMemory[] = Array.isArray(saved.episodes) ? saved.episodes : []
+
+  // Smoothly backfill compressed DSL episodes from existing passed readings & non-default beliefs
+  if (episodes.length === 0 && (readingLogs.length > 0 || beliefs.length > 1)) {
+    const backfilled: EpisodicMemory[] = [
+      ...beliefs.slice(1).map(buildEpisodeFromBelief),
+      ...readingLogs.filter((r) => r.passedImmune).map(buildEpisodeFromReading),
+    ].sort((a, b) => a.createdAt - b.createdAt)
+    episodes = backfilled
+  }
+
   return {
     genome: mergedGenome,
     genomeHistory:
@@ -178,11 +195,12 @@ function mergeBrainState(
     notes: Array.isArray(saved.notes) ? saved.notes : base.notes,
     messages: Array.isArray(saved.messages) ? saved.messages : base.messages,
     identity: saved.identity ? { ...base.identity, ...saved.identity } : base.identity,
-    beliefs: Array.isArray(saved.beliefs) ? saved.beliefs : base.beliefs,
+    beliefs,
     sparringMessages: Array.isArray(saved.sparringMessages)
       ? saved.sparringMessages
       : base.sparringMessages,
-    readingLogs: Array.isArray(saved.readingLogs) ? saved.readingLogs : base.readingLogs,
+    readingLogs,
+    episodes,
   }
 }
 
@@ -192,6 +210,7 @@ export async function saveBrainState(state: PersistedBrainState): Promise<void> 
     messages: state.messages.slice(-180),
     sparringMessages: state.sparringMessages.slice(-100),
     readingLogs: state.readingLogs.slice(-120),
+    episodes: state.episodes.slice(-240),
   }
 
   try {

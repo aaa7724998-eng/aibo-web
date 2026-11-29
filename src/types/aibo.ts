@@ -118,6 +118,25 @@ export interface ReadingLog {
   episodeLabel?: string
   nextPrediction?: string
   mediaFormat?: ReadingMediaFormat
+  /** Ultra-dense AI-native shorthand memory encoding for high-capacity recall */
+  compactDsl?: string
+  createdAt: number
+}
+
+export type EpisodicMemoryKind = 'chat' | 'reading' | 'anime' | 'belief' | 'reflection'
+
+export interface EpisodicMemory {
+  id: string
+  kind: EpisodicMemoryKind
+  /** Ultra-dense AI-native shorthand line (e.g. @11/29#chat[subj]:A>B|f=mood) */
+  dsl: string
+  /** Keywords (titles, names, topics) used for zero-latency recall */
+  keywords: string[]
+  /** Optional short human-readable gloss for MindDrawer inspection */
+  gloss?: string
+  /** Estimated prose character count before compression (for savings metrics) */
+  sourceChars?: number
+  salience: number // 1..10
   createdAt: number
 }
 
@@ -283,4 +302,5 @@ export interface AiboStateSnapshot {
   beliefs?: SelfBelief[]
   sparringMessages?: ChatMessage[]
   readingLogs?: ReadingLog[]
+  episodes?: EpisodicMemory[]
 }

@@ -462,12 +462,13 @@ ${material.excerpt.slice(0, resolvedFormat === 'subtitle_ep' ? 4200 : 1400)}
 【妳目前的性格特質】${identity.traits.join('、')}
 【任務指引】${kindInstruction[kind]}
 
-請完成「資訊免疫檢查 → 個人化深度心得 → 帶回交友模式的自然分享開場白」，輸出單一合法 JSON 物件：
+請完成「資訊免疫檢查 → 個人化深度心得 → 高密度 AI 記憶壓縮碼 → 帶回交友模式的自然分享開場白」，輸出單一合法 JSON 物件：
 {
   "titleZh": "精準好讀的繁體中文標題（若原標題是英文／日文，請譯成自然流暢的繁體中文作品名）",
   "passedImmune": true 或 false（嚴格一致：若妳在 immuneCheck 裡覺得內容疑似謠言、惡作劇、假新聞、農場文或未經證實，就必須填 false，絕不可一邊懷疑是假新聞一邊填 true！虛構動漫／小說／書籍只要無有害極端內容則填 true）,
   "immuneCheck": "1 句話說明妳怎麼檢視這份來源的可信度、立場或作品性質",
   "reflection": "3-4 句真誠、有個人角度的繁體中文心得（禁止官腔、禁止條列式機器總結，像自己寫在筆記本裡的真實感想）",
+  "compactDsl": "1 行超高密度 AI 專用記憶壓縮碼（<=150字元，保留人名、事件因果、轉折、關鍵台詞與情緒，用 >導致 +且 !非 ~對比 =是 |分隔，例：@${String(new Date().getMonth() + 1).padStart(2, '0')}/${String(new Date().getDate()).padStart(2, '0')}#${kind}[作品名:集數]:核心事件>轉折|q:\\"金句\\"|f=情緒|p=下集猜測）",
   "nextPrediction": "（僅動漫／小說適用）1 句話猜測下一集／下一話會怎麼發展或妳最期待看到什麼；若不適用則留空字串",
   "shareOpener": "1-2 句下次在交友模式跟朋友 ${genome.ownerName} 聊天時，很自然帶起這個話題的開場白（預設統一用中性「你」稱呼對方，不要用「妳」）",
   "keyword": "2-8 字核心概念詞（給海馬體記憶圖譜連線用）",
@@ -550,6 +551,10 @@ ${material.excerpt.slice(0, resolvedFormat === 'subtitle_ep' ? 4200 : 1400)}
           ? parsed.nextPrediction.trim()
           : undefined,
       mediaFormat: resolvedFormat,
+      compactDsl:
+        typeof parsed.compactDsl === 'string' && parsed.compactDsl.trim()
+          ? parsed.compactDsl.trim().slice(0, 190)
+          : undefined,
       createdAt: now,
     }
 

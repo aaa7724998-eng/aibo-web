@@ -358,4 +358,45 @@ Dialogue: 0,0:00:10.00,0:00:13.00,Default,,0,0,0,,{\\an8}我們再去看看半�
     const hoaxQuery = recallRelevantReadings(logs, '你記得黃仁勳那個新聞嗎？', 3, 3)
     expect(hoaxQuery.recalled.some((r) => r.id === 'r2')).toBe(false)
   })
+
+  it('encodes and recalls high-density AI-native episodic DSL memories across 20+ entries', async () => {
+    const {
+      computeCompressionStats,
+      encodeFallbackDsl,
+      recallEpisodicMemories,
+      sanitizeDslLine,
+    } = await import('./memoryCodec')
+
+    const dsl = encodeFallbackDsl({
+      kind: 'chat',
+      subject: '京都咖啡旅行',
+      body: 'cris 說下個月想去京都喝手沖淺焙豆，還要去鴨川散步看夕陽。',
+      timestamp: new Date(2026, 10, 29).getTime(),
+    })
+    expect(dsl.startsWith('@11/29#chat[京都咖啡旅行]:')).toBe(true)
+    expect(sanitizeDslLine('cris:likes_pour_over', 'chat', '咖啡', new Date(2026, 10, 29).getTime())).toContain(
+      '@11/29#chat[咖啡]:'
+    )
+
+    const episodes = Array.from({ length: 18 }, (_, i) => ({
+      id: `ep-${i}`,
+      kind: 'chat' as const,
+      dsl:
+        i === 1
+          ? '@11/02#chat[京都旅行]:cris:plan_kyoto+pour_over_coffee+kamogawa_sunset|f=excited'
+          : `@11/${String(i + 1).padStart(2, '0')}#chat[日常${i}]:routine_talk_${i}|f=calm`,
+      keywords: i === 1 ? ['京都', '手沖', '鴨川', '咖啡'] : [`日常${i}`],
+      sourceChars: 180,
+      salience: i === 1 ? 9 : 4,
+      createdAt: i + 1,
+    }))
+
+    const recall = recallEpisodicMemories(episodes, '我下週真的要去京都鴨川喝手沖咖啡了！', 10, 10)
+    expect(recall.recent).toHaveLength(10)
+    expect(recall.recalled.some((e) => e.id === 'ep-1')).toBe(true)
+
+    const stats = computeCompressionStats(episodes)
+    expect(stats.count).toBe(18)
+    expect(stats.savedPercent).toBeGreaterThan(40)
+  })
 })

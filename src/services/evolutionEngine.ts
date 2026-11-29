@@ -1,14 +1,22 @@
 import type {
   AppSettings,
   DnaGenome,
+  EpisodicMemory,
   HippocampusGraph,
   MemoryTier,
   MetabolismState,
   NeuronCategory,
 } from '../types/aibo'
+import { createId } from '../utils/id'
 import { shouldUseDemoMode, streamChatResponse } from './aiClient'
 import { validateDnaGenome } from './dnaValidator'
 import type { EntityRelationInput } from './hippocampus'
+import {
+  encodeFallbackDsl,
+  extractMemoryKeywords,
+  formatShortDate,
+  sanitizeDslLine,
+} from './memoryCodec'
 import { getTimeContext } from './metabolism'
 
 function extractJsonObject(raw: string): Record<string, unknown> | null {
@@ -32,11 +40,13 @@ export interface BackgroundReflectionResult {
   links: EntityRelationInput[]
   summary?: string
   updatedThought?: string
+  episode?: EpisodicMemory
 }
 
 /**
- * Silent post-turn cognitive consolidation: extracts atomic graph entities & updates working thought.
- * Zero added latency to chat responses.
+ * Silent post-turn cognitive consolidation:
+ * Extracts atomic graph entities, updates working thought, AND compresses the concrete
+ * facts/emotions/promises of the turn into an ultra-dense AI-native DSL episodic memory!
  */
 export async function runBackgroundReflection(params: {
   settings: AppSettings
@@ -48,14 +58,36 @@ export async function runBackgroundReflection(params: {
   const { settings, genome, userMessage, assistantMessage, workingThoughts } = params
   if (userMessage.trim().length < 6) return { links: [] }
 
+  const now = Date.now()
   if (shouldUseDemoMode(settings)) {
-    return { links: [] }
+    const dsl = encodeFallbackDsl({
+      kind: 'chat',
+      subject: genome.ownerName,
+      body: `${userMessage.slice(0, 60)}>${assistantMessage.slice(0, 60)}`,
+      timestamp: now,
+    })
+    return {
+      links: [],
+      episode: {
+        id: createId('ep'),
+        kind: 'chat',
+        dsl,
+        keywords: extractMemoryKeywords(`${userMessage} ${assistantMessage}`),
+        gloss: `與 ${genome.ownerName} 聊：${userMessage.slice(0, 32)}`,
+        sourceChars: userMessage.length + assistantMessage.length,
+        salience: 5,
+        createdAt: now,
+      },
+    }
   }
 
-  const prompt = `你是 ${genome.companionName} 的「背景海馬體整理器」。請分析剛剛這輪對話，輸出單一合法 JSON 物件：
+  const dateTag = formatShortDate(now)
+  const prompt = `你是 ${genome.companionName} 的「背景海馬體與高密度記憶壓縮器」。請分析剛剛這輪對話，輸出單一合法 JSON 物件：
 {
   "summary": "一句話概括這輪對話意義（<=30字）",
   "thought": "更新後的簡短內心獨白（1-2句感性繁中，<=90字，沒必要更新可留空字串）",
+  "episodeDsl": "將這輪具體事件、人名、數字、細節、約定、情緒壓成 1 行超高密度 AI 專用記憶碼（<=140字元，人類不一定要看得順，但 AI 要能 100% 還原事情經過！專有名詞與關鍵引句保留繁中，動詞與邏輯用極簡英文與符號 >導致 +且 !非 ~對比 =是 |分隔）。格式範例：@${dateTag}#chat[主題]:${genome.ownerName}:事件細節>aibo:觀點或約定|q:\\"關鍵句\\"|f=情緒。若純寒暄無任何實質內容則留空字串",
+  "salience": 1 到 10 的整數（重要事件/個人秘密/約定/深刻討論填 7-10，日常閒聊填 3-6）,
   "entities": [
     {
       "source": "user 或 aibo 或 1-5字概念",
@@ -111,13 +143,35 @@ Aibo 回覆：${assistantMessage.slice(0, 500)}`
       })
     }
 
+    const summary = typeof parsed.summary === 'string' ? parsed.summary.trim() : undefined
+    const rawDsl = typeof parsed.episodeDsl === 'string' ? parsed.episodeDsl.trim() : ''
+    let episode: EpisodicMemory | undefined
+    if (rawDsl.length >= 8) {
+      const salienceRaw = typeof parsed.salience === 'number' ? parsed.salience : 6
+      const salience = Math.max(1, Math.min(10, Math.round(salienceRaw)))
+      episode = {
+        id: createId('ep'),
+        kind: 'chat',
+        dsl: sanitizeDslLine(rawDsl, 'chat', summary || genome.ownerName, now),
+        keywords: extractMemoryKeywords(
+          `${userMessage} ${summary || ''} ${rawDsl}`,
+          links.map((l) => l.target)
+        ),
+        gloss: summary || `與 ${genome.ownerName} 聊：${userMessage.slice(0, 36)}`,
+        sourceChars: userMessage.length + assistantMessage.length,
+        salience,
+        createdAt: now,
+      }
+    }
+
     return {
       links,
-      summary: typeof parsed.summary === 'string' ? parsed.summary.trim() : undefined,
+      summary,
       updatedThought:
         typeof parsed.thought === 'string' && parsed.thought.trim().length > 10
           ? parsed.thought.trim()
           : undefined,
+      episode,
     }
   } catch {
     return { links: [] }

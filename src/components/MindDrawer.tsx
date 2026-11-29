@@ -1,5 +1,6 @@
 import {
   Archive,
+  Binary,
   BookOpen,
   Brain,
   Download,
@@ -15,8 +16,10 @@ import {
   exportHippocampusMarkdown,
   importLegacyAiboGraph,
 } from '../services/hippocampus'
+import { computeCompressionStats } from '../services/memoryCodec'
 import { downloadTextFile } from '../services/storage'
 import type {
+  EpisodicMemory,
   HippocampusGraph,
   MemoryNode,
   MindLogEntry,
@@ -24,11 +27,12 @@ import type {
   ResearchNote,
 } from '../types/aibo'
 
-export type MindDrawerTab = 'graph' | 'stream' | 'notes'
+export type MindDrawerTab = 'graph' | 'episodes' | 'stream' | 'notes'
 
 interface MindDrawerProps {
   isOpen: boolean
   graph: HippocampusGraph
+  episodes: EpisodicMemory[]
   mindLogs: MindLogEntry[]
   workingThoughts: string
   notes: ResearchNote[]
@@ -36,6 +40,7 @@ interface MindDrawerProps {
   onAddNeuron: (label: string, relation: string, category: NeuronCategory) => void
   onToggleNodeTier: (nodeId: string) => void
   onDeleteNode: (nodeId: string) => void
+  onDeleteEpisode: (episodeId: string) => void
   onRunDecay: () => void
   onReplaceGraph: (next: HippocampusGraph) => void
   onDeleteNote: (noteId: string) => void
@@ -195,6 +200,7 @@ function InteractiveGraphSvg({
 export function MindDrawer({
   isOpen,
   graph,
+  episodes,
   mindLogs,
   workingThoughts,
   notes,
@@ -202,6 +208,7 @@ export function MindDrawer({
   onAddNeuron,
   onToggleNodeTier,
   onDeleteNode,
+  onDeleteEpisode,
   onRunDecay,
   onReplaceGraph,
   onDeleteNote,
@@ -220,6 +227,7 @@ export function MindDrawer({
 
   const entityNodes = graph.nodes.filter((n) => n.type !== 'origin')
   const coreCount = entityNodes.filter((n) => n.tier === 'core').length
+  const compressionStats = computeCompressionStats(episodes)
   const filteredNodes = entityNodes
     .filter((n) => {
       const q = searchTerm.trim().toLowerCase()
@@ -272,7 +280,7 @@ export function MindDrawer({
           <div>
             <h2 className="modal-title">大腦與海馬體監視</h2>
             <p className="modal-subtitle">
-              互動式神經圖譜 · 擴散激活檢索 · 意識流與研究隨筆
+              互動式神經圖譜 · 高密度壓縮記憶（MEM-DSL）· 意識流
             </p>
           </div>
           <button
@@ -286,15 +294,24 @@ export function MindDrawer({
         </div>
 
         <div className="tabs-bar">
-          <div className="tabs-pill-group cols-3">
+          <div className="tabs-pill-group cols-4">
             <button
               id="tab-mind-graph"
               type="button"
               className={`tab-btn ${tab === 'graph' ? 'active' : ''}`}
               onClick={() => setTab('graph')}
             >
-              <Brain size={14} />
-              <span>海馬體 ({entityNodes.length})</span>
+              <Brain size={13} />
+              <span>海馬體</span>
+            </button>
+            <button
+              id="tab-mind-episodes"
+              type="button"
+              className={`tab-btn ${tab === 'episodes' ? 'active' : ''}`}
+              onClick={() => setTab('episodes')}
+            >
+              <Binary size={13} />
+              <span>壓縮 ({episodes.length})</span>
             </button>
             <button
               id="tab-mind-stream"
@@ -302,8 +319,8 @@ export function MindDrawer({
               className={`tab-btn ${tab === 'stream' ? 'active' : ''}`}
               onClick={() => setTab('stream')}
             >
-              <Sparkles size={14} />
-              <span>意識流 ({mindLogs.length})</span>
+              <Sparkles size={13} />
+              <span>意識流</span>
             </button>
             <button
               id="tab-mind-notes"
@@ -311,13 +328,71 @@ export function MindDrawer({
               className={`tab-btn ${tab === 'notes' ? 'active' : ''}`}
               onClick={() => setTab('notes')}
             >
-              <BookOpen size={14} />
-              <span>隨筆 ({notes.length})</span>
+              <BookOpen size={13} />
+              <span>隨筆</span>
             </button>
           </div>
         </div>
 
         <div className="modal-body thin-scroll">
+          {tab === 'episodes' && (
+            <>
+              <div className="stat-row">
+                <div className="stat-cell">
+                  <div className="stat-value">{compressionStats.count}</div>
+                  <div className="stat-label">封存情節數</div>
+                </div>
+                <div className="stat-cell">
+                  <div className="stat-value" style={{ color: 'var(--accent)' }}>
+                    ~{compressionStats.savedPercent}%
+                  </div>
+                  <div className="stat-label">平均省下長度</div>
+                </div>
+                <div className="stat-cell">
+                  <div className="stat-value">20</div>
+                  <div className="stat-label">單輪最高喚醒</div>
+                </div>
+              </div>
+
+              <div className="section-block" style={{ gap: 6 }}>
+                <strong style={{ fontSize: 13 }}>Aibo-Mem 高密度 AI 記憶語法</strong>
+                <p style={{ margin: 0, fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                  每次聊天、追番或讀書後，她會把整段事情壓縮成 1 行 AI 專用符號碼（保留人名、事件因果 <code>&gt;</code>、引句 <code>q:</code>、情緒 <code>f=</code> 與預測 <code>p=</code>），讓同樣 token 預算能記住 3～4 倍以上清晰細節，開口跟你說話時再自然還原成繁體中文。
+                </p>
+              </div>
+
+              {episodes.length === 0 ? (
+                <div className="section-block" style={{ textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
+                  還沒有壓縮記憶。跟她聊一輪，或去閱讀漫遊看一篇新聞／動漫，就會自動產出她的第一條高密度記憶碼！
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {[...episodes].reverse().map((ep) => (
+                    <div key={ep.id} className="mind-entry">
+                      <div className="mind-entry-head">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span className="mind-tag">{ep.kind}</span>
+                          <span className="chip-tag">重要度 {ep.salience}/10</span>
+                        </div>
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          style={{ width: 24, height: 24 }}
+                          onClick={() => onDeleteEpisode(ep.id)}
+                          aria-label="刪除此條壓縮記憶"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                      <div className="dsl-code-line">{ep.dsl}</div>
+                      {ep.gloss && <div className="dsl-gloss">{ep.gloss}</div>}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
           {tab === 'graph' && (
             <>
               <div className="stat-row">
