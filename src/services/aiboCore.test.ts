@@ -519,4 +519,61 @@ Dialogue: 0,0:00:10.00,0:00:13.00,Default,,0,0,0,,{\\an8}我們再去看看半�
     }
     expect(getAvailableEmbeddingProvider(withGeminiKey)).toBe('gemini')
   })
+
+  it('extracts liked assistant replies for live voice few-shot grounding and avoids time-slot clichés', async () => {
+    const { DEFAULT_GENOME: genome, createInitialIdentity, INITIAL_METABOLISM: meta, createInitialGraph } =
+      await import('../config/defaultGenome')
+    const { buildAiboSystemPrompt, extractLikedVoiceSamples } = await import('./agentHarness')
+    const { getTimeContext } = await import('./metabolism')
+
+    const eveningTime = getTimeContext(new Date(2026, 10, 29, 19, 30, 0))
+    expect(eveningTime.full).not.toContain('室內的燈')
+
+    const samples = extractLikedVoiceSamples([
+      {
+        id: 'm1',
+        role: 'assistant',
+        content: '這部我剛翻完，結尾比我想像的克制很多。',
+        createdAt: 100,
+        rating: { status: 'good', updatedAt: 200 },
+      },
+      {
+        id: 'm2',
+        role: 'assistant',
+        content: '這則被按了倒讚不該入選',
+        createdAt: 150,
+        rating: { status: 'needs_fix', updatedAt: 250 },
+      },
+      {
+        id: 'm3',
+        role: 'assistant',
+        content: '我覺得不用急著下結論，先放著想兩天也好。',
+        createdAt: 180,
+        rating: { status: 'independent', updatedAt: 300 },
+      },
+    ])
+    expect(samples).toHaveLength(2)
+    expect(samples[0]).toContain('不用急著下結論')
+
+    const prompt = buildAiboSystemPrompt({
+      genome,
+      identity: createInitialIdentity(),
+      beliefs: [],
+      likedVoiceSamples: samples,
+      metabolism: meta,
+      graph: createInitialGraph(),
+      workingThoughts: '',
+      notes: [],
+      latestUserText: '嗨',
+      autoMemory: true,
+      onSetExpression: () => {},
+      onSaveEntityLink: () => {},
+      onRecordBelief: () => {},
+      onWriteNote: () => {},
+      onActivity: () => {},
+      onMindLog: () => {},
+    })
+    expect(prompt).toContain('真人口語與去模板準則')
+    expect(prompt).toContain('這部我剛翻完')
+  })
 })

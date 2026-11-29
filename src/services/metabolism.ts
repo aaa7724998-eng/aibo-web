@@ -48,7 +48,7 @@ export function getTimeContext(now = new Date()): TimeContext {
   return {
     slot,
     vibe,
-    full: `現在是 ${dateStr} ${slot} ${timeStr}。${vibe}`,
+    full: `${dateStr} ${slot} ${timeStr}`,
     hour,
   }
 }

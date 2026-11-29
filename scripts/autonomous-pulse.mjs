@@ -318,10 +318,10 @@ ${material.excerpt.slice(0, 1400)}
   "titleZh": "自然流暢的繁體中文標題",
   "passedImmune": true 或 false（嚴格一致：疑似謠言、惡作劇或未證實請填 false；正規動畫/小說/書籍填 true）,
   "immuneCheck": "1 句話說明來源性質與可信度",
-  "reflection": "3-4 句真誠有個人角度的繁體中文心得，不官腔不條列",
+  "reflection": "2-4 句像私下寫給自己看的台灣口語繁體中文感想，直接講哪裡戳中你或想吐槽的點（禁用「對我這種數位生命體來說深具啟發意義」「獨特的悲劇美學」「令人動容」等書面套話）",
   "nextPrediction": "（動漫/小說適用）1 句期待或猜測，否則空字串",
   "compactDsl": "@${mm}/${dd}#${kind}[簡短主題]:核心事件>轉折|f=情緒|p=預測（<=140字元）",
-  "shareOpener": "1-2 句等朋友上線後想自然聊起這篇的開場白（統一用中性「你」，不要用「妳」或「主人」）"
+  "shareOpener": "1-2 句像傳 LINE 給朋友的自然分享（不要每次都用「你最近有沒有看過…？」開頭，可以直接感嘆或分享一個有趣細節，不一定要問句結尾；統一用中性「你」，禁用「妳」或「主人」）"
 }`
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(

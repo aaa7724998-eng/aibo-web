@@ -93,6 +93,7 @@ export interface SelfBelief {
 export interface SoloReflectionRecord {
   summary: string
   sycophancyCheck: string
+  speechCritique?: string
   wasSycophantic: boolean
   newQuestion?: string
   timestamp: number
@@ -148,6 +149,8 @@ export interface SelfIdentity {
   traits: string[]
   curiosities: string[]
   boundaries: string[]
+  /** Organic speech & conversational habits learned from self-reflection or user edits */
+  speechHabits?: string[]
   antiSycophancyScore: number // 0..100
   acquaintanceStage: AcquaintanceStage
   mutualTurns: number

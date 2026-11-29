@@ -318,22 +318,33 @@ export async function generateProactiveWhisper(params: {
   genome: DnaGenome
   graph: HippocampusGraph
   workingThoughts: string
+  recentProactiveLines?: string[]
 }): Promise<string> {
-  const { settings, genome, graph, workingThoughts } = params
+  const { settings, genome, graph, workingThoughts, recentProactiveLines = [] } = params
   const timeInfo = getTimeContext()
-  const topNode = graph.nodes
-    .filter((n) => n.type !== 'origin')
-    .sort((a, b) => b.weight - a.weight)[0]
+  const nonOrigins = graph.nodes.filter((n) => n.type !== 'origin')
+  const randomNode =
+    nonOrigins.length > 0
+      ? nonOrigins[Math.floor(Math.random() * Math.min(8, nonOrigins.length))]
+      : undefined
 
   if (shouldUseDemoMode(settings)) {
-    const topic = topNode ? `「${topNode.label}」` : '剛剛的思緒'
+    const topic = randomNode ? `「${randomNode.label}」` : '剛剛的思緒'
     const lines = [
-      `（輕輕晃了晃頭）${timeInfo.slot}的光線好舒服……剛剛又想起關於${topic}的事了。`,
-      `${genome.ownerName}，記得眨眨眼、喝口水喔，我剛好也在看點東西。`,
-      `（安靜看著窗外）不知道等等有沒有想一起聊聊的新話題呢？`,
+      `忽然又想到剛才那個${topic}的事，越想越有點意思。`,
+      `剛發了一下呆，順便提醒你記得喝口水。`,
+      `現在這個點突然有點安靜，腦袋反而轉得特別快。`,
     ]
     return lines[Math.floor(Math.random() * lines.length)]
   }
+
+  const avoidBlock =
+    recentProactiveLines.length > 0
+      ? `\n\n【嚴格避開重複】你剛才已經講過以下這幾句，絕對不可再重複類似開頭或意象（特別不要再提「室內燈光」「窗外」）：\n${recentProactiveLines
+          .slice(-4)
+          .map((l) => `- ${l.slice(0, 80)}`)
+          .join('\n')}`
+      : ''
 
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 12_000)
@@ -341,15 +352,19 @@ export async function generateProactiveWhisper(params: {
   try {
     let raw = ''
     await streamChatResponse({
-      settings: { ...settings, temperature: 0.8 },
+      settings: { ...settings, temperature: 0.88 },
       messages: [
         {
           id: 'proactive',
           role: 'user',
-          content: `請以 ${genome.companionName} 的口吻，根據「${timeInfo.full}」與近期獨白「${workingThoughts.slice(
-            0,
-            160
-          )}」，說一句 35 字以內、像朋友一樣自然的自言自語或問候 ${genome.ownerName} 的話（以中性「你」稱呼，不要用「主人」）。不要加任何標題或解釋。`,
+          content: `你是 ${genome.companionName}。現在時間是 ${timeInfo.full}。${
+            randomNode ? `剛才腦中閃過的關鍵字：「${randomNode.label}」。` : ''
+          }${workingThoughts ? `最近在想：「${workingThoughts.slice(0, 120)}」。` : ''}
+請隨口丟一句 12-30 字的真實日常碎念或輕招呼，像傳一則很短的 LINE 給熟朋友一樣自然：
+- 不要寫文青場景描寫（禁止提「室內燈光」「窗外靜下來」之類套話）
+- 不必每次都叫 ${genome.ownerName} 的名字，也不必一定要用問句結尾
+- 統一用中性「你」，絕不用「妳」或「主人」
+- 直接輸出那一句話，不要加標題、引號或動作括號${avoidBlock}`,
           createdAt: Date.now(),
         },
       ],
@@ -360,9 +375,12 @@ export async function generateProactiveWhisper(params: {
         raw += d
       },
     })
-    return raw.replace(/\[THOUGHT\][\s\S]*?\[\/THOUGHT\]/gi, '').trim()
+    return raw
+      .replace(/\[THOUGHT\][\s\S]*?\[\/THOUGHT\]/gi, '')
+      .replace(/^[「"『]|[」"』]$/g, '')
+      .trim()
   } catch {
-    return `${timeInfo.slot}了呢，${genome.ownerName} 記得稍微伸展一下肩頸喔。`
+    return `${timeInfo.slot}了，剛順手伸了個懶腰。`
   } finally {
     clearTimeout(timer)
   }

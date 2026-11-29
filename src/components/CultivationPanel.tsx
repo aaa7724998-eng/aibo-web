@@ -128,6 +128,7 @@ interface CultivationPanelProps {
   readingError: string | null
   isSyncingCloud: boolean
   cloudSyncNotice: string | null
+  likedVoiceCount: number
   isSparringStreaming: boolean
   onRunSoloTopic: (topic: string, useWiki: boolean) => void
   onDeleteBelief: (id: string) => void
@@ -139,8 +140,14 @@ interface CultivationPanelProps {
   onStopSparring: () => void
   onClearSparring: () => void
   onRateSparring: (messageId: string, rating: RlhfRating) => void
-  onAddIdentityTag: (field: 'traits' | 'curiosities' | 'boundaries', value: string) => void
-  onRemoveIdentityTag: (field: 'traits' | 'curiosities' | 'boundaries', value: string) => void
+  onAddIdentityTag: (
+    field: 'traits' | 'curiosities' | 'boundaries' | 'speechHabits',
+    value: string
+  ) => void
+  onRemoveIdentityTag: (
+    field: 'traits' | 'curiosities' | 'boundaries' | 'speechHabits',
+    value: string
+  ) => void
   onSwitchToFriendship: () => void
 }
 
@@ -179,6 +186,7 @@ export function CultivationPanel({
   readingError,
   isSyncingCloud,
   cloudSyncNotice,
+  likedVoiceCount,
   isSparringStreaming,
   onRunSoloTopic,
   onDeleteBelief,
@@ -199,6 +207,7 @@ export function CultivationPanel({
   const [useWiki, setUseWiki] = useState(false)
   const [sparringInput, setSparringInput] = useState('')
   const [newBoundary, setNewBoundary] = useState('')
+  const [newSpeechHabit, setNewSpeechHabit] = useState('')
 
   // Reading Room state
   const [readingQuery, setReadingQuery] = useState('')
@@ -1246,6 +1255,12 @@ export function CultivationPanel({
                   <MessageCircleWarning size={14} style={{ flexShrink: 0, marginTop: 2 }} />
                   <span>{identity.lastSoloReflection.sycophancyCheck}</span>
                 </div>
+                {identity.lastSoloReflection.speechCritique && (
+                  <div style={{ display: 'flex', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}>
+                    <MessageCircle size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+                    <span>{identity.lastSoloReflection.speechCritique}</span>
+                  </div>
+                )}
                 {identity.lastSoloReflection.newQuestion && (
                   <div style={{ fontSize: 12, color: 'var(--accent)' }}>
                     下次想問你的問題：「{identity.lastSoloReflection.newQuestion}」
@@ -1253,6 +1268,66 @@ export function CultivationPanel({
                 )}
               </div>
             )}
+
+            <div className="section-block">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <strong style={{ fontSize: 13 }}>說話習慣與口語語感（去 AI 模板學習）</strong>
+                <span className="chip-tag">
+                  👍 語氣範例 {likedVoiceCount} 則生效中
+                </span>
+              </div>
+              <p style={{ margin: 0, fontSize: 11.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                對你覺得最自然的回覆按 👍，或執行「獨處沉澱」讓她自我抓包 AI 味，她會自動吸收節奏與習慣。
+              </p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {(identity.speechHabits ?? []).map((h) => (
+                  <div
+                    key={h}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      fontSize: 12.5,
+                      padding: '6px 10px',
+                      borderRadius: 10,
+                      backgroundColor: 'var(--bg-elevated)',
+                      border: '1px solid var(--border-hairline)',
+                    }}
+                  >
+                    <span>{h}</span>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      style={{ width: 26, height: 26 }}
+                      onClick={() => onRemoveIdentityTag('speechHabits', h)}
+                      aria-label={`移除說話習慣 ${h}`}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <form
+                style={{ display: 'flex', gap: 6 }}
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (!newSpeechHabit.trim()) return
+                  onAddIdentityTag('speechHabits', newSpeechHabit.trim())
+                  setNewSpeechHabit('')
+                }}
+              >
+                <input
+                  type="text"
+                  className="field-input"
+                  value={newSpeechHabit}
+                  onChange={(e) => setNewSpeechHabit(e.target.value)}
+                  placeholder="新增一條說話習慣（例如：多用短句、少用書面語）…"
+                />
+                <button type="submit" className="btn btn-secondary" disabled={!newSpeechHabit.trim()}>
+                  <Plus size={14} /> 加入
+                </button>
+              </form>
+            </div>
 
             <div className="section-block">
               <strong style={{ fontSize: 13 }}>性格特質（由思辨與互動逐步長出）</strong>

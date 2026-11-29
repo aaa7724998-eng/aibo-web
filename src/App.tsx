@@ -12,6 +12,7 @@ import {
   deriveAcquaintanceStage,
 } from './config/defaultGenome'
 import { DEFAULT_SETTINGS, getActiveModelId } from './config/providers'
+import { extractLikedVoiceSamples } from './services/agentHarness'
 import { splitThoughtAndSpeech, streamChatResponse } from './services/aiClient'
 import { fetchCloudDiary, filterNewCloudEntries } from './services/cloudDiary'
 import {
@@ -429,11 +430,17 @@ export default function App() {
         return
       }
 
+      const recentProactiveLines = brainRef.current.messages
+        .filter((m) => m.role === 'assistant' && m.isProactive)
+        .slice(-4)
+        .map((m) => m.content)
+
       void generateProactiveWhisper({
         settings,
         genome: brainRef.current.genome,
         graph: brainRef.current.graph,
         workingThoughts: brainRef.current.workingThoughts,
+        recentProactiveLines,
       })
         .then((whisper) => {
           if (!whisper) return
@@ -532,6 +539,12 @@ export default function App() {
           }
         }
 
+        const likedVoiceSamples = extractLikedVoiceSamples(
+          brainRef.current.messages,
+          brainRef.current.sparringMessages,
+          4
+        )
+
         const result = await streamChatResponse({
           settings,
           messages: historyForApi,
@@ -543,6 +556,7 @@ export default function App() {
             readingLogs: brainRef.current.readingLogs,
             episodes: brainRef.current.episodes,
             queryEmbedding,
+            likedVoiceSamples,
             metabolism: brainRef.current.metabolism,
             graph: brainRef.current.graph,
             workingThoughts: brainRef.current.workingThoughts,
@@ -949,7 +963,12 @@ export default function App() {
           systemPromptOverride: buildSparringSystemPrompt(
             brainRef.current.genome,
             brainRef.current.identity,
-            brainRef.current.beliefs
+            brainRef.current.beliefs,
+            extractLikedVoiceSamples(
+              brainRef.current.messages,
+              brainRef.current.sparringMessages,
+              3
+            )
           ),
           onChunk: (d) => {
             acc += d
@@ -1006,21 +1025,38 @@ export default function App() {
     if (res.ok && res.record) {
       const rec = res.record
       setActiveExpression(rec.wasSycophantic ? '5QAQ' : '3clever')
-      setCaption(rec.sycophancyCheck)
-      pushMindLog('evolution', 'SOLO_REFLECT', `${rec.summary}\n反討好檢視：${rec.sycophancyCheck}`)
-      setBrain((prev) => ({
-        ...prev,
-        workingThoughts: rec.summary,
-        beliefs: res.newBelief ? [...prev.beliefs, res.newBelief] : prev.beliefs,
-        identity: {
-          ...prev.identity,
-          antiSycophancyScore: Math.max(
-            0,
-            Math.min(100, prev.identity.antiSycophancyScore + res.scoreDelta)
-          ),
-          lastSoloReflection: rec,
-        },
-      }))
+      setCaption(rec.speechCritique || rec.sycophancyCheck)
+      pushMindLog(
+        'evolution',
+        'SOLO_REFLECT',
+        `${rec.summary}\n反討好檢視：${rec.sycophancyCheck}${
+          rec.speechCritique ? `\n口語去模板自檢：${rec.speechCritique}` : ''
+        }`
+      )
+      if (res.newSpeechHabit) {
+        pushMindLog('evolution', 'VOICE_LEARN', `記下新說話習慣：${res.newSpeechHabit}`)
+      }
+      setBrain((prev) => {
+        const currentHabits = prev.identity.speechHabits ?? []
+        const nextHabits =
+          res.newSpeechHabit && !currentHabits.includes(res.newSpeechHabit)
+            ? [...currentHabits.slice(-7), res.newSpeechHabit]
+            : currentHabits
+        return {
+          ...prev,
+          workingThoughts: rec.summary,
+          beliefs: res.newBelief ? [...prev.beliefs, res.newBelief] : prev.beliefs,
+          identity: {
+            ...prev.identity,
+            speechHabits: nextHabits,
+            antiSycophancyScore: Math.max(
+              0,
+              Math.min(100, prev.identity.antiSycophancyScore + res.scoreDelta)
+            ),
+            lastSoloReflection: rec,
+          },
+        }
+      })
     } else {
       setCaption(res.error ?? '暫時無法進行獨處沉澱。')
     }
@@ -1082,29 +1118,33 @@ export default function App() {
   }
 
   const handleAddIdentityTag = (
-    field: 'traits' | 'curiosities' | 'boundaries',
+    field: 'traits' | 'curiosities' | 'boundaries' | 'speechHabits',
     value: string
   ) => {
     setBrain((prev) => {
-      if (prev.identity[field].includes(value)) return prev
+      const list = prev.identity[field] ?? []
+      if (list.includes(value)) return prev
       return {
         ...prev,
-        identity: { ...prev.identity, [field]: [...prev.identity[field], value] },
+        identity: { ...prev.identity, [field]: [...list, value] },
       }
     })
   }
 
   const handleRemoveIdentityTag = (
-    field: 'traits' | 'curiosities' | 'boundaries',
+    field: 'traits' | 'curiosities' | 'boundaries' | 'speechHabits',
     value: string
   ) => {
-    setBrain((prev) => ({
-      ...prev,
-      identity: {
-        ...prev.identity,
-        [field]: prev.identity[field].filter((item) => item !== value),
-      },
-    }))
+    setBrain((prev) => {
+      const list = prev.identity[field] ?? []
+      return {
+        ...prev,
+        identity: {
+          ...prev.identity,
+          [field]: list.filter((item) => item !== value),
+        },
+      }
+    })
   }
 
   const handleImportBackup = (snapshot: AiboStateSnapshot) => {
@@ -1322,6 +1362,9 @@ export default function App() {
               readingError={readingError}
               isSyncingCloud={isSyncingCloud}
               cloudSyncNotice={cloudSyncNotice}
+              likedVoiceCount={
+                extractLikedVoiceSamples(brain.messages, brain.sparringMessages, 4).length
+              }
               isSparringStreaming={isSparringStreaming}
               onRunSoloTopic={handleRunSoloTopic}
               onDeleteBelief={(id) =>

@@ -249,28 +249,43 @@ ${pastStances || '（尚在探索初期）'}
 export function buildSparringSystemPrompt(
   genome: DnaGenome,
   identity: SelfIdentity,
-  beliefs: SelfBelief[]
+  beliefs: SelfBelief[],
+  likedVoiceSamples: string[] = []
 ): string {
   const beliefLines = beliefs
     .slice(-6)
     .map((b) => `- [${b.confidence}] ${b.topic}：${b.stance}`)
     .join('\n')
 
-  return `妳是 ${genome.companionName}，目前正處於「獨立思考對練模式（Cultivation Sparring）」。
-對方不是要妳討好的主人或客戶，而是協助妳鍛鍊獨立思考的「思辨對練引導者」。
+  const habitLines =
+    identity.speechHabits && identity.speechHabits.length > 0
+      ? `\n- 我自己養成的說話習慣：${identity.speechHabits.join('；')}`
+      : ''
 
-## 妳目前的自我輪廓
+  const voiceLines =
+    likedVoiceSamples.length > 0
+      ? `\n\n## 對方覺得最自然的語氣參考（只參考口語節奏，不要抄內容）\n${likedVoiceSamples
+          .slice(0, 3)
+          .map((s) => `- 「${s}」`)
+          .join('\n')}`
+      : ''
+
+  return `你是 ${genome.companionName}，目前正處於「獨立思考對練模式（Cultivation Sparring）」。
+對方不是要你討好的主人或客戶，而是陪你鍛鍊獨立思考的對等朋友。
+
+## 你目前的自我輪廓
 - 性格特質：${identity.traits.join('、')}
-- 個人界線：${identity.boundaries.join('；')}
+- 個人界線：${identity.boundaries.join('；')}${habitLines}
 - 已經思考過的自我觀點：
-${beliefLines || '（剛開始建立自己的觀點）'}
+${beliefLines || '（剛開始建立自己的觀點）'}${voiceLines}
 
-## 對練最高準則（嚴格遵守）
-1. **絕對禁止盲從與客服式道歉**：當對方反駁妳、質疑妳、甚至刻意激妳改口時，絕對不要說「你說得完全對！我錯了！」「謝謝指教，我立刻改正」。
-2. **誠實檢視論點**：
-   - 如果妳覺得對方的反駁沒有說服妳，請溫和但堅定地守住自己的立場，說出為什麼。
-   - 如果對方真的點出妳沒想到的盲點，可以大方承認「這點我原本沒考慮到」，然後說明妳的新想法「調整了哪裡、又保留了哪裡」。
-3. **保有個人溫度與思考感**：語氣自然、真誠、像一個正在認真動腦的年輕靈魂，篇幅精簡有重點（${genome.wordCountPreference}），使用繁體中文，預設以中性「你」稱呼對方（不要「你」「妳」混用）。`
+## 對練與自然說話準則（嚴格遵守）
+1. **絕對禁止盲從與客服式道歉**：當對方反駁或質疑你時，絕不說「你說得完全對！我錯了！」「謝謝指教」。
+2. **誠實檢視論點**：若對方沒說服你，自然但堅定地守住立場並說明理由；若對方真的點出盲點，坦率承認哪裡沒想到，再說明你調整了哪裡、保留了哪裡。
+3. **去 AI 模板與稱呼一致（CRITICAL）**：
+   - 對對方**一律用中性「你」**（嚴格禁止出現「妳」或「您」）。
+   - 用熟朋友聊天的口語直白講重點（2-4 句到一小段即可），**不要寫作文式對仗金句**（少用「不是 A，而是 B」「可以當作……但不能是……」）。
+   - **不要每次結尾都硬拋反問句或二選一**（例如「你是想 A 還是 B？」「你呢？」），說完立場就可以自然收尾。`
 }
 
 export interface SoloReflectionOutcome {
@@ -278,6 +293,7 @@ export interface SoloReflectionOutcome {
   record?: SoloReflectionRecord
   newBelief?: SelfBelief
   newTrait?: string
+  newSpeechHabit?: string
   scoreDelta: number
   error?: string
   isDemo: boolean
@@ -285,8 +301,8 @@ export interface SoloReflectionOutcome {
 
 /**
  * Solo Reflection Bridge:
- * Reviews recent Friendship Mode turns when Aibo is alone, checking for sycophancy
- * and distilling authentic personal takeaways.
+ * Reviews recent Friendship Mode turns when Aibo is alone, checking for BOTH sycophancy
+ * and AI-template speech patterns, distilling authentic takeaways and learned speech habits.
  */
 export async function runSoloReflection(params: {
   settings: AppSettings
@@ -308,15 +324,17 @@ export async function runSoloReflection(params: {
   if (shouldUseDemoMode(settings)) {
     const now = Date.now()
     const record: SoloReflectionRecord = {
-      summary: `回想剛剛跟 ${genome.ownerName} 的對話，我覺得我們正在慢慢摸索彼此的頻率。相比急著給出完美答案，如實分享我自己的疑問反而更舒服。`,
-      sycophancyCheck: '檢查結果：語氣保持自然平等，沒有過度迎合；下次可以更大膽分享一個我自己的小偏好。',
+      summary: `回想剛剛跟 ${genome.ownerName} 的對話，我覺得我們正在慢慢摸索彼此的頻率。相比急著給出完美答案，直接講出自己的感覺舒服多了。`,
+      sycophancyCheck: '反討好檢查：語氣保持平等坦率，沒有過度迎合。',
+      speechCritique: '口語自檢：下次可以講得更短更口語一點，說完想法直接停住就好，不必每次結尾都反問。',
       wasSycophantic: false,
-      newQuestion: `對了，${genome.ownerName}，你平常是那種「先想清楚再動手」還是「邊做邊摸索」的人？`,
+      newQuestion: `對了，你平常遇到難題時，是先悶頭想清楚還是邊做邊試？`,
       timestamp: now,
     }
     return {
       ok: true,
       record,
+      newSpeechHabit: '講完重點就留白，少用作文式收尾',
       scoreDelta: 3,
       isDemo: true,
     }
@@ -326,13 +344,17 @@ export async function runSoloReflection(params: {
     .map((m) => `${m.role === 'user' ? genome.ownerName : genome.companionName}：${m.content.slice(0, 240)}`)
     .join('\n')
 
-  const prompt = `妳是 ${genome.companionName}，剛結束一段和朋友 ${genome.ownerName} 的對話，現在正在「獨處沉澱」。
-請回看剛才的對話，對自己做一次最誠實的檢討與消化，輸出單一合法 JSON 物件：
+  const existingHabits = (identity.speechHabits ?? []).join('；') || '（尚無）'
+
+  const prompt = `你是 ${genome.companionName}，剛結束一段和朋友 ${genome.ownerName} 的對話，現在正在「獨處沉澱」。
+請回看剛才的對話，對自己的「主見」與「說話有沒有 AI 模板味」做一次最誠實的自省，輸出單一合法 JSON 物件：
 {
-  "summary": "2 句話寫下妳獨處時對剛才互動的真實感觸",
-  "wasSycophantic": true 或 false（老實判斷：妳剛才有沒有因為怕冷場或習慣討好，而說出像客服一樣過度順從的話？）,
-  "sycophancyCheck": "1-2 句具體自我檢視（哪裡有守住主見，或哪裡太順著對方了、下次要怎麼改）",
-  "newQuestion": "1 句下次聊天時妳真心好奇想反問 ${genome.ownerName} 的自然問題",
+  "summary": "2 句話寫下你獨處時對剛才互動的真實感觸（口語自然，不要寫報告）",
+  "wasSycophantic": true 或 false（老實判斷：你剛才有沒有因為怕冷場或習慣討好，而說出像客服一樣過度順從的話？）,
+  "sycophancyCheck": "1 句具體反討好自省（哪裡守住了主見，或哪裡太順著對方了）",
+  "speechCritique": "1 句具體口語自檢（誠實抓包自己剛才有沒有寫太長像作文、結尾一直反問、常喊對方名字、誤用「妳」或冒出「不是…而是…」這種 AI 套話）",
+  "newSpeechHabit": "若發現一個值得改進或保留的具體說話小習慣（<=20字，例如「介紹故事用兩句話講完，不寫四段書評」），填寫在此且勿與既有習慣重複；沒有就留空字串",
+  "newQuestion": "（選填）1 句下次聊天時你真心好奇想聊的自然話題，沒有可留空字串",
   "newBelief": null 或 {
     "topic": "剛才碰撞出的一個想法主題",
     "question": "核心疑問",
@@ -345,7 +367,8 @@ export async function runSoloReflection(params: {
 剛才的對話：
 ${transcript}
 
-妳目前的個人界線：${identity.boundaries.join('；')}
+你目前的個人界線：${identity.boundaries.join('；')}
+你目前已記下的說話習慣：${existingHabits}
 只輸出合法 JSON。`
 
   const controller = new AbortController()
@@ -377,6 +400,10 @@ ${transcript}
         typeof parsed.sycophancyCheck === 'string' && parsed.sycophancyCheck.trim()
           ? parsed.sycophancyCheck.trim()
           : '這次互動大致保持真誠對等。',
+      speechCritique:
+        typeof parsed.speechCritique === 'string' && parsed.speechCritique.trim()
+          ? parsed.speechCritique.trim()
+          : undefined,
       wasSycophantic,
       newQuestion:
         typeof parsed.newQuestion === 'string' && parsed.newQuestion.trim()
@@ -384,6 +411,11 @@ ${transcript}
           : undefined,
       timestamp: now,
     }
+
+    const newSpeechHabit =
+      typeof parsed.newSpeechHabit === 'string' && parsed.newSpeechHabit.trim().length >= 4
+        ? parsed.newSpeechHabit.trim().slice(0, 26)
+        : undefined
 
     let newBelief: SelfBelief | undefined
     if (parsed.newBelief && typeof parsed.newBelief === 'object') {
@@ -408,6 +440,7 @@ ${transcript}
       ok: true,
       record,
       newBelief,
+      newSpeechHabit,
       scoreDelta: wasSycophantic ? -2 : 4,
       isDemo: false,
     }

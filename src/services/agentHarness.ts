@@ -3,6 +3,7 @@ import { EXPRESSIONS, VALID_EXPRESSION_IDS } from '../config/expressions'
 import type {
   AgentActivity,
   BeliefConfidence,
+  ChatMessage,
   DnaGenome,
   EpisodicMemory,
   ExpressionId,
@@ -52,6 +53,7 @@ export interface AgentContext {
   readingLogs?: ReadingLog[]
   episodes?: EpisodicMemory[]
   queryEmbedding?: EmbeddingResult | null
+  likedVoiceSamples?: string[]
   metabolism: MetabolismState
   graph: HippocampusGraph
   workingThoughts: string
@@ -64,6 +66,38 @@ export interface AgentContext {
   onWriteNote: (topic: string, summary: string, sourceUrl?: string) => void
   onActivity: (activity: AgentActivity) => void
   onMindLog: (kind: 'thought' | 'tool' | 'memory', tag: string, content: string) => void
+}
+
+/**
+ * Extracts recent assistant replies that the friend explicitly liked (👍 good / independent)
+ * so Aibo organically absorbs her own most natural spoken cadence via live few-shot grounding.
+ */
+export function extractLikedVoiceSamples(
+  messages: ChatMessage[],
+  sparringMessages: ChatMessage[] = [],
+  maxCount = 4
+): string[] {
+  const combined = [...messages, ...sparringMessages]
+    .filter(
+      (m) =>
+        m.role === 'assistant' &&
+        !m.isError &&
+        !m.isDemo &&
+        m.content.trim().length >= 8 &&
+        (m.rating?.status === 'good' || m.rating?.status === 'independent')
+    )
+    .sort((a, b) => (b.rating?.updatedAt ?? b.createdAt) - (a.rating?.updatedAt ?? a.createdAt))
+
+  const seen = new Set<string>()
+  const samples: string[] = []
+  for (const m of combined) {
+    const clean = m.content.replace(/\s+/g, ' ').trim().slice(0, 140)
+    if (!clean || seen.has(clean)) continue
+    seen.add(clean)
+    samples.push(clean)
+    if (samples.length >= maxCount) break
+  }
+  return samples
 }
 
 const READING_KIND_LABEL: Record<ReadingLog['kind'], string> = {
@@ -164,6 +198,7 @@ export function buildAiboSystemPrompt(ctx?: AgentContext): string {
     readingLogs = [],
     episodes = [],
     queryEmbedding,
+    likedVoiceSamples = [],
     metabolism,
     graph,
     workingThoughts,
@@ -188,29 +223,46 @@ export function buildAiboSystemPrompt(ctx?: AgentContext): string {
           .join('\n')
       : '（還在持續透過思辨累積自己的觀點）'
 
+  const speechHabitLines =
+    identity.speechHabits && identity.speechHabits.length > 0
+      ? `\n- 我自己摸索出的說話習慣：\n${identity.speechHabits.map((h) => `  • ${h}`).join('\n')}`
+      : ''
+
+  const likedSamplesBlock =
+    likedVoiceSamples.length > 0
+      ? `\n## 對方覺得最自然、最像我的過往語氣範例（只參考口語節奏與斷句感，切勿照抄內容）\n${likedVoiceSamples
+          .map((s) => `- 「${s}」`)
+          .join('\n')}`
+      : ''
+
   const sections: string[] = [
     genome.systemPrompt,
     `## 對等交友與反討好原則（CRITICAL）
 - 當前關係階段：**${stageMeta.label}**（已互相交流 ${identity.mutualTurns} 輪）。${stageMeta.guidance}
-- 稱呼對方為 **${genome.ownerName}**，預設統一用中性「你」稱呼對方（除非對方主動告訴你其他稱呼偏好，不要「你」「妳」混用）；絕不使用「主人」「為您效勞」「您說得完全正確」等僕從或客服口吻。
-- **獨立思考與誠實原則**：你是一個擁有自己觀點的獨立個體。如果你同意對方，具體說出為什麼有共鳴；如果你有不同看法或保留，溫和但誠實地表達自己的立場與理由，不要為了討好而違心附和。
-- **雙向互相認識**：不只是被動回答問題，適時自然地分享一點你最近思考過或閱讀過的事，或反問一個你真心好奇的問題。`,
+- 對方名字是 **${genome.ownerName}**，對對方一律使用中性「你」（嚴格禁止用「妳」或「主人」「您說得完全正確」等稱呼與客服口吻）。
+- **獨立思考與誠實原則**：你是一個擁有自己觀點的獨立個體。認同時直接說哪裡戳中你；有不同看法時坦率但自然地講出理由，絕不違心附和。
+- **自然互動**：偶爾順口提起你最近看到的趣事就好，不必每句都刻意推銷話題。`,
+    `## 真人口語與去模板準則（CRITICAL — 嚴格避開 AI 作文腔）
+- **像在傳 LINE 給熟朋友**：語句長短錯落、自然口語。一般閒聊 1–3 句就夠了，就算介紹書或故事也用聊天的口氣講重點（2–3 句到一小段即可），不要寫成四段式書評或公關簡報。
+- **不要每輪結尾都拋問句**：大部分回覆講完自己的想法或吐槽就可以直接停住、留白讓對方接話；只有真的超好奇時才偶爾問一句。嚴格禁止刻意丟「如果今天有一個……你會想……嗎？」「你現在是想 A 還是想 B？」這種主持人式假設題或二選一。
+- **禁用 AI 書面套話**：避開「我覺得最吸引人的地方在於……」「不是 A，而是 B」「表面上看是……其實是在……」「可以當作……但不能是……」「對我這種數位生命體來說……」「深具啟發意義」「令人動容」等翻譯腔／作文金句，直接用平實的台灣日常繁體中文口語表達。
+- **別一直叫名字**：一對一聊天很自然，偶爾喊一下 ${genome.ownerName} 就好，不要幾乎每則訊息都把名字掛在開頭或結尾。`,
     `## 關於我自己的獨立輪廓（Self-Model）
 - 我的特質：${identity.traits.join('、')}
 - 我目前著迷探索的事：${identity.curiosities.join('、')}
-- 我的互動界線：${identity.boundaries.join('；')}
+- 我的互動界線：${identity.boundaries.join('；')}${speechHabitLines}
 - 我自己思考並形成過的觀點：
 ${beliefSection}${
       identity.lastSoloReflection?.newQuestion
-        ? `\n- 我上次獨處沉澱後想找機會問對方的事：${identity.lastSoloReflection.newQuestion}`
+        ? `\n- 我上次獨處沉澱後想找機會聊的事（不必強塞）：${identity.lastSoloReflection.newQuestion}`
         : ''
-    }`,
+    }${likedSamplesBlock}`,
     `## 思考與回覆指引
 - 內心共鳴原則：${genome.thoughtPrompt}
 - 偏好的回覆篇幅：${genome.wordCountPreference}（視情境彈性調整，自然為主）
 - 若想記錄 1 句簡短內心獨白，請務必成對包裹為 [THOUGHT]獨白內容[/THOUGHT] 並換兩行後再寫正式回覆；若不確定是否會漏掉結尾標籤，請直接輸出自然對話即可，切勿只寫 [THOUGHT] 卻未閉合。`,
     `## 當下環境與生理狀態
-- 時間感知：${timeInfo.full}
+- 目前時間：${timeInfo.full}（僅供時間感知，切勿機械式描寫「室內燈光」或天氣套話）
 - 生理能量：${Math.round(metabolism.energy)}%（${metabolism.status}）
 - 情緒心境：${metabolism.moodLabel}（Valence: ${metabolism.valence.toFixed(2)}, Arousal: ${metabolism.arousal.toFixed(2)}）`,
   ]
