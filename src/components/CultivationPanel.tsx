@@ -1,10 +1,20 @@
 import {
   ArrowUp,
+  BookOpen,
   BookOpenCheck,
+  BookText,
+  ChevronDown,
+  ChevronRight,
   Compass,
+  ExternalLink,
+  Feather,
   Loader2,
+  MessageCircle,
   MessageCircleWarning,
+  Newspaper,
   Plus,
+  ShieldAlert,
+  ShieldCheck,
   Shuffle,
   Sparkles,
   Square,
@@ -20,27 +30,45 @@ import {
   CURATED_THINKING_TOPICS,
   SPARRING_QUICK_CHALLENGES,
 } from '../services/cultivationEngine'
+import { decideReadingKind, READING_KIND_META } from '../services/readingEngine'
 import type {
   BeliefConfidence,
   ChatMessage,
+  MetabolismState,
+  ReadingKind,
+  ReadingLog,
   RlhfRating,
   SelfBelief,
   SelfIdentity,
 } from '../types/aibo'
 import { renderMarkdown } from '../utils/markdown'
 
-type CultivationTab = 'solo' | 'sparring' | 'self'
+type CultivationTab = 'solo' | 'reading' | 'sparring' | 'self'
+
+export interface ReadingRequestOptions {
+  preferredKind: 'auto' | ReadingKind
+  customQuery?: string
+  customTitle?: string
+  customExcerpt?: string
+}
 
 interface CultivationPanelProps {
   companionName: string
   identity: SelfIdentity
+  metabolism: MetabolismState
   beliefs: SelfBelief[]
+  readingLogs: ReadingLog[]
   sparringMessages: ChatMessage[]
   isThinkingSolo: boolean
   soloError: string | null
+  isReadingWeb: boolean
+  readingError: string | null
   isSparringStreaming: boolean
   onRunSoloTopic: (topic: string, useWiki: boolean) => void
   onDeleteBelief: (id: string) => void
+  onRunAutonomousReading: (opts: ReadingRequestOptions) => void
+  onDeleteReadingLog: (id: string) => void
+  onDiscussReading: (log: ReadingLog) => void
   onSendSparring: (text: string) => void
   onStopSparring: () => void
   onClearSparring: () => void
@@ -75,13 +103,20 @@ function SparringProse({ content, isStreaming }: { content: string; isStreaming:
 export function CultivationPanel({
   companionName,
   identity,
+  metabolism,
   beliefs,
+  readingLogs,
   sparringMessages,
   isThinkingSolo,
   soloError,
+  isReadingWeb,
+  readingError,
   isSparringStreaming,
   onRunSoloTopic,
   onDeleteBelief,
+  onRunAutonomousReading,
+  onDeleteReadingLog,
+  onDiscussReading,
   onSendSparring,
   onStopSparring,
   onClearSparring,
@@ -90,11 +125,19 @@ export function CultivationPanel({
   onRemoveIdentityTag,
   onSwitchToFriendship,
 }: CultivationPanelProps) {
-  const [subTab, setSubTab] = useState<CultivationTab>('solo')
+  const [subTab, setSubTab] = useState<CultivationTab>('reading')
   const [topicInput, setTopicInput] = useState('')
   const [useWiki, setUseWiki] = useState(false)
   const [sparringInput, setSparringInput] = useState('')
   const [newBoundary, setNewBoundary] = useState('')
+
+  // Reading Room state
+  const [readingQuery, setReadingQuery] = useState('')
+  const [readingFilter, setReadingFilter] = useState<'all' | ReadingKind>('all')
+  const [coReadOpen, setCoReadOpen] = useState(false)
+  const [coReadKind, setCoReadKind] = useState<ReadingKind>('novel')
+  const [coReadTitle, setCoReadTitle] = useState('')
+  const [coReadExcerpt, setCoReadExcerpt] = useState('')
 
   const sparBottomRef = useRef<HTMLDivElement>(null)
 
@@ -105,6 +148,19 @@ export function CultivationPanel({
   }, [sparringMessages, isSparringStreaming, subTab])
 
   const stageMeta = ACQUAINTANCE_STAGE_META[identity.acquaintanceStage]
+
+  const currentInclination = useMemo(
+    () => decideReadingKind({ metabolism, identity, recentLogs: readingLogs }),
+    [identity, metabolism, readingLogs]
+  )
+
+  const filteredReadings = useMemo(() => {
+    const list =
+      readingFilter === 'all'
+        ? readingLogs
+        : readingLogs.filter((l) => l.kind === readingFilter)
+    return [...list].reverse()
+  }, [readingFilter, readingLogs])
 
   const pickRandomTopic = () => {
     const unused = CURATED_THINKING_TOPICS.filter(
@@ -129,10 +185,32 @@ export function CultivationPanel({
     setSparringInput('')
   }
 
+  const handleCoReadSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!coReadExcerpt.trim() || isReadingWeb) return
+    onRunAutonomousReading({
+      preferredKind: coReadKind,
+      customTitle: coReadTitle.trim() || undefined,
+      customExcerpt: coReadExcerpt.trim(),
+    })
+    setCoReadTitle('')
+    setCoReadExcerpt('')
+    setCoReadOpen(false)
+  }
+
   return (
     <section className="cultivation-panel" aria-label="Aibo 獨立思考養成模式">
       <div className="cultivation-subbar">
-        <div className="tabs-pill-group cols-3">
+        <div className="tabs-pill-group cols-4">
+          <button
+            id="tab-cult-reading"
+            type="button"
+            className={`tab-btn ${subTab === 'reading' ? 'active' : ''}`}
+            onClick={() => setSubTab('reading')}
+          >
+            <BookOpen size={13} />
+            <span>閱讀漫遊</span>
+          </button>
           <button
             id="tab-cult-solo"
             type="button"
@@ -140,7 +218,7 @@ export function CultivationPanel({
             onClick={() => setSubTab('solo')}
           >
             <Compass size={13} />
-            <span>自主思辨 ({beliefs.length})</span>
+            <span>自主思辨</span>
           </button>
           <button
             id="tab-cult-sparring"
@@ -162,6 +240,294 @@ export function CultivationPanel({
           </button>
         </div>
       </div>
+
+      {subTab === 'reading' && (
+        <div className="chat-scroll thin-scroll">
+          <div className="chat-container">
+            <div className="section-block">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
+                <div style={{ flex: 1, minWidth: 200 }}>
+                  <strong style={{ fontSize: 14 }}>
+                    讓 {companionName} 自己決定現在看什麼
+                  </strong>
+                  <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                    她會依當下時段、能量、情緒與最近看過的內容，自主判斷要看「今日新聞」、找「深度書單」還是翻「小說」累積心得，並先過濾立場再寫下個人筆記。
+                  </p>
+                </div>
+                <button
+                  id="btn-reading-auto"
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={isReadingWeb}
+                  onClick={() =>
+                    onRunAutonomousReading({
+                      preferredKind: 'auto',
+                      customQuery: readingQuery.trim() || undefined,
+                    })
+                  }
+                >
+                  {isReadingWeb ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
+                  <span>{isReadingWeb ? '閱讀消化中…' : '讓她自己挑'}</span>
+                </button>
+              </div>
+
+              <div className="reading-inclination">
+                <span className="chip-tag">
+                  此刻直覺：{READING_KIND_META[currentInclination.kind].label}
+                </span>
+                <span>{currentInclination.reason}</span>
+              </div>
+
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <input
+                  id="input-reading-query"
+                  type="text"
+                  className="field-input"
+                  style={{ flex: 1, minWidth: 160 }}
+                  value={readingQuery}
+                  onChange={(e) => setReadingQuery(e.target.value)}
+                  placeholder="想指定書名、小說名或關鍵字？（留空則完全由她自己逛）"
+                />
+              </div>
+
+              <div className="reading-kind-row">
+                <button
+                  id="btn-reading-news"
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={isReadingWeb}
+                  onClick={() => onRunAutonomousReading({ preferredKind: 'news' })}
+                >
+                  <Newspaper size={14} />
+                  <span>看今日新聞</span>
+                </button>
+                <button
+                  id="btn-reading-book"
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={isReadingWeb}
+                  onClick={() =>
+                    onRunAutonomousReading({
+                      preferredKind: 'book',
+                      customQuery: readingQuery.trim() || undefined,
+                    })
+                  }
+                >
+                  <BookText size={14} />
+                  <span>找書來看</span>
+                </button>
+                <button
+                  id="btn-reading-novel"
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={isReadingWeb}
+                  onClick={() =>
+                    onRunAutonomousReading({
+                      preferredKind: 'novel',
+                      customQuery: readingQuery.trim() || undefined,
+                    })
+                  }
+                >
+                  <Feather size={14} />
+                  <span>看小說累積心得</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                className="thought-toggle"
+                style={{ alignSelf: 'flex-start', marginBottom: 0 }}
+                onClick={() => setCoReadOpen((v) => !v)}
+              >
+                {coReadOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                <span>貼一段小說、書摘或文章跟她共讀</span>
+              </button>
+
+              {coReadOpen && (
+                <form
+                  onSubmit={handleCoReadSubmit}
+                  style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 4 }}
+                >
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <select
+                      className="field-select"
+                      style={{ width: 'auto', minWidth: 108 }}
+                      value={coReadKind}
+                      onChange={(e) => setCoReadKind(e.target.value as ReadingKind)}
+                    >
+                      <option value="novel">小說片段</option>
+                      <option value="book">書籍摘錄</option>
+                      <option value="news">新聞文章</option>
+                    </select>
+                    <input
+                      type="text"
+                      className="field-input"
+                      style={{ flex: 1, minWidth: 140 }}
+                      value={coReadTitle}
+                      onChange={(e) => setCoReadTitle(e.target.value)}
+                      placeholder="書名或文章標題（選填）"
+                    />
+                  </div>
+                  <textarea
+                    rows={4}
+                    className="field-textarea"
+                    value={coReadExcerpt}
+                    onChange={(e) => setCoReadExcerpt(e.target.value)}
+                    placeholder="貼上一段你正在看的小說章節、書摘或報導，讓她讀完寫下自己的感想與觀點…"
+                  />
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() => setCoReadOpen(false)}
+                    >
+                      取消
+                    </button>
+                    <button
+                      id="btn-submit-coread"
+                      type="submit"
+                      className="btn btn-primary"
+                      disabled={!coReadExcerpt.trim() || isReadingWeb}
+                    >
+                      交給 {companionName} 閱讀並寫心得
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {readingError && (
+                <div style={{ fontSize: 12, color: 'var(--danger)' }}>{readingError}</div>
+              )}
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div className="topic-chip-row">
+                {(['all', 'news', 'book', 'novel'] as const).map((f) => {
+                  const count =
+                    f === 'all'
+                      ? readingLogs.length
+                      : readingLogs.filter((l) => l.kind === f).length
+                  const label = f === 'all' ? '全部書架' : READING_KIND_META[f].short
+                  return (
+                    <button
+                      key={f}
+                      type="button"
+                      className={`expr-btn ${readingFilter === f ? 'active' : ''}`}
+                      onClick={() => setReadingFilter(f)}
+                    >
+                      {label} ({count})
+                    </button>
+                  )
+                })}
+              </div>
+              <button
+                type="button"
+                className="footer-link-btn"
+                onClick={onSwitchToFriendship}
+              >
+                切回交友模式 →
+              </button>
+            </div>
+
+            {filteredReadings.length === 0 ? (
+              <div
+                className="section-block"
+                style={{ textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}
+              >
+                書架還是空的！按上面的「讓她自己挑」，看看 {companionName} 今天會自己選新聞、書單還是小說。
+              </div>
+            ) : (
+              filteredReadings.map((log) => (
+                <article key={log.id} className="reading-card">
+                  <div className="belief-head">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <span className={`reading-kind-pill kind-${log.kind}`}>
+                        {READING_KIND_META[log.kind].label}
+                      </span>
+                      <strong style={{ fontSize: 14 }}>{log.title}</strong>
+                    </div>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      onClick={() => onDeleteReadingLog(log.id)}
+                      aria-label={`刪除閱讀筆記 ${log.title}`}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+
+                  <div className="reading-meta-row">
+                    <span>{log.authorOrSource}</span>
+                    {log.sourceUrl && (
+                      <a
+                        href={log.sourceUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="reading-source-link"
+                      >
+                        <span>原文來源</span>
+                        <ExternalLink size={11} />
+                      </a>
+                    )}
+                  </div>
+
+                  <div className="reading-reason">
+                    <strong>為什麼想看這篇：</strong>
+                    {log.decisionReason}
+                  </div>
+
+                  <div className="belief-stance">
+                    <BookOpenCheck
+                      size={14}
+                      style={{ color: 'var(--accent)', flexShrink: 0, marginTop: 2 }}
+                    />
+                    <span>{log.reflection}</span>
+                  </div>
+
+                  <div className="reading-immune-row">
+                    {log.passedImmune ? (
+                      <ShieldCheck size={13} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+                    ) : (
+                      <ShieldAlert size={13} style={{ color: 'var(--warm)', flexShrink: 0 }} />
+                    )}
+                    <span>{log.immuneCheck}</span>
+                  </div>
+
+                  <div className="reading-card-footer">
+                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                      {new Date(log.createdAt).toLocaleString('zh-TW', {
+                        month: 'numeric',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ padding: '5px 10px', fontSize: 12 }}
+                      onClick={() => onDiscussReading(log)}
+                    >
+                      <MessageCircle size={13} />
+                      <span>
+                        {log.sharedWithFriend ? '再去交友模式續聊' : '帶到交友模式聊這篇'}
+                      </span>
+                    </button>
+                  </div>
+                </article>
+              ))
+            )}
+          </div>
+        </div>
+      )}
 
       {subTab === 'solo' && (
         <div className="chat-scroll thin-scroll">

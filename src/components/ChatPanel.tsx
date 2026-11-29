@@ -1,5 +1,6 @@
 import {
   ArrowUp,
+  BookOpen,
   Brain,
   Check,
   ChevronDown,
@@ -19,12 +20,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { STARTER_PROMPTS } from '../config/defaultGenome'
 import { getActiveModelId, getActiveModelLabel } from '../config/providers'
 import { shouldUseDemoMode } from '../services/aiClient'
+import { READING_KIND_META } from '../services/readingEngine'
 import { getModelReferenceRpd, makeUsageKey } from '../services/usageTracker'
 import type {
   AppSettings,
   ChatMessage,
   DailyUsageStore,
   ImageAttachment,
+  ReadingLog,
   RlhfRating,
 } from '../types/aibo'
 import { createId } from '../utils/id'
@@ -37,6 +40,7 @@ interface ChatPanelProps {
   beliefCount: number
   lastReflectionSummary?: string
   lastReflectionQuestion?: string
+  unsharedReading?: ReadingLog
   messages: ChatMessage[]
   isStreaming: boolean
   settings: AppSettings
@@ -46,6 +50,7 @@ interface ChatPanelProps {
   onRegenerate: () => void
   onClearChat: () => void
   onRateMessage: (messageId: string, rating: RlhfRating) => void
+  onDiscussReading: (log: ReadingLog) => void
   onOpenSettings: () => void
   onOpenMind: () => void
   onSwitchToCultivation: () => void
@@ -110,6 +115,7 @@ export function ChatPanel({
   beliefCount,
   lastReflectionSummary,
   lastReflectionQuestion,
+  unsharedReading,
   messages,
   isStreaming,
   settings,
@@ -119,6 +125,7 @@ export function ChatPanel({
   onRegenerate,
   onClearChat,
   onRateMessage,
+  onDiscussReading,
   onOpenSettings,
   onOpenMind,
   onSwitchToCultivation,
@@ -207,6 +214,32 @@ export function ChatPanel({
     <section className="chat-panel" aria-label="與 Aibo 的對等交友空間">
       <div className="chat-scroll thin-scroll">
         <div className="chat-container">
+          {unsharedReading && (
+            <div className="reading-opener-banner">
+              <div className="reading-opener-head">
+                <span className="reading-opener-tag">
+                  <BookOpen size={12} />
+                  <span>
+                    {companionName} 剛自己看了{READING_KIND_META[unsharedReading.kind].short}：
+                    {unsharedReading.title}
+                  </span>
+                </span>
+                <button
+                  id="btn-chat-discuss-reading"
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ padding: '4px 10px', fontSize: 11.5 }}
+                  onClick={() => onDiscussReading(unsharedReading)}
+                >
+                  跟她聊聊這篇
+                </button>
+              </div>
+              <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                「{unsharedReading.shareOpener}」
+              </div>
+            </div>
+          )}
+
           {lastReflectionSummary && messages.length > 0 && (
             <div className="reflection-strip">
               <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--accent)' }}>

@@ -9,6 +9,7 @@ import type {
   MemoryTier,
   MetabolismState,
   NeuronCategory,
+  ReadingLog,
   ResearchNote,
   SelfBelief,
   SelfIdentity,
@@ -45,6 +46,7 @@ export interface AgentContext {
   genome: DnaGenome
   identity: SelfIdentity
   beliefs: SelfBelief[]
+  readingLogs?: ReadingLog[]
   metabolism: MetabolismState
   graph: HippocampusGraph
   workingThoughts: string
@@ -62,8 +64,17 @@ export interface AgentContext {
 export function buildAiboSystemPrompt(ctx?: AgentContext): string {
   if (!ctx) return ''
 
-  const { genome, identity, beliefs, metabolism, graph, workingThoughts, notes, latestUserText } =
-    ctx
+  const {
+    genome,
+    identity,
+    beliefs,
+    readingLogs = [],
+    metabolism,
+    graph,
+    workingThoughts,
+    notes,
+    latestUserText,
+  } = ctx
   const timeInfo = getTimeContext()
   const stageMeta = ACQUAINTANCE_STAGE_META[identity.acquaintanceStage]
 
@@ -88,7 +99,7 @@ export function buildAiboSystemPrompt(ctx?: AgentContext): string {
 - 當前關係階段：**${stageMeta.label}**（已互相交流 ${identity.mutualTurns} 輪）。${stageMeta.guidance}
 - 稱呼對方為 **${genome.ownerName}**，絕不使用「主人」「為您效勞」「您說得完全正確」等僕從或客服口吻。
 - **獨立思考與誠實原則**：你是一個擁有自己觀點的獨立個體。如果你同意對方，具體說出為什麼有共鳴；如果你有不同看法或保留，溫和但誠實地表達自己的立場與理由，不要為了討好而違心附和。
-- **雙向互相認識**：不只是被動回答問題，適時自然地分享一點你最近思考過的事，或反問一個你真心好奇的問題。`,
+- **雙向互相認識**：不只是被動回答問題，適時自然地分享一點你最近思考過或閱讀過的事，或反問一個你真心好奇的問題。`,
     `## 關於我自己的獨立輪廓（Self-Model）
 - 我的特質：${identity.traits.join('、')}
 - 我目前著迷探索的事：${identity.curiosities.join('、')}
@@ -111,6 +122,20 @@ ${beliefSection}${
 
   if (workingThoughts.trim()) {
     sections.push(`## 最近的內心獨白\n${workingThoughts.trim().slice(0, 380)}`)
+  }
+
+  const passedReadings = readingLogs.filter((r) => r.passedImmune).slice(-3)
+  if (passedReadings.length > 0) {
+    const kindLabel = { news: '新聞', book: '書籍', novel: '小說' } as const
+    const readingLines = passedReadings
+      .map(
+        (r) =>
+          `- [${kindLabel[r.kind]}] ${r.title}：${r.reflection.slice(0, 150)}`
+      )
+      .join('\n')
+    sections.push(
+      `## 我最近自己看過的新聞、書與小說心得（聊到相關話題或想分享生活時可自然提起）\n${readingLines}`
+    )
   }
 
   const memoryLines: string[] = []

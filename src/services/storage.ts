@@ -15,6 +15,7 @@ import type {
   HippocampusGraph,
   MetabolismState,
   ProviderId,
+  ReadingLog,
   ResearchNote,
   SelfBelief,
   SelfIdentity,
@@ -35,6 +36,7 @@ export interface PersistedBrainState {
   identity: SelfIdentity
   beliefs: SelfBelief[]
   sparringMessages: ChatMessage[]
+  readingLogs: ReadingLog[]
 }
 
 export function createDefaultBrainState(): PersistedBrainState {
@@ -49,6 +51,7 @@ export function createDefaultBrainState(): PersistedBrainState {
     identity: createInitialIdentity(),
     beliefs: createInitialBeliefs(),
     sparringMessages: [],
+    readingLogs: [],
   }
 }
 
@@ -162,6 +165,7 @@ function mergeBrainState(
     sparringMessages: Array.isArray(saved.sparringMessages)
       ? saved.sparringMessages
       : base.sparringMessages,
+    readingLogs: Array.isArray(saved.readingLogs) ? saved.readingLogs : base.readingLogs,
   }
 }
 
@@ -170,6 +174,7 @@ export async function saveBrainState(state: PersistedBrainState): Promise<void> 
     ...state,
     messages: state.messages.slice(-180),
     sparringMessages: state.sparringMessages.slice(-100),
+    readingLogs: state.readingLogs.slice(-50),
   }
 
   try {

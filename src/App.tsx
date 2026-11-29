@@ -1,7 +1,7 @@
 import { Coffee, Compass, Loader2, Users } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChatPanel } from './components/ChatPanel'
-import { CultivationPanel } from './components/CultivationPanel'
+import { CultivationPanel, type ReadingRequestOptions } from './components/CultivationPanel'
 import { EvolutionModal } from './components/EvolutionModal'
 import { Live2DStage } from './components/Live2DStage'
 import { MindDrawer } from './components/MindDrawer'
@@ -31,6 +31,7 @@ import {
   suggestExpressionFromContext,
   updateMetabolismAfterTurn,
 } from './services/metabolism'
+import { READING_KIND_META, runAutonomousReading } from './services/readingEngine'
 import {
   clearAllAiboData,
   createDefaultBrainState,
@@ -60,6 +61,7 @@ import type {
   ImageAttachment,
   MindLogEntry,
   NeuronCategory,
+  ReadingLog,
   RlhfRating,
   SelfBelief,
   ThemeMode,
@@ -79,6 +81,8 @@ export default function App() {
   const [isSparringStreaming, setIsSparringStreaming] = useState(false)
   const [isThinkingSolo, setIsThinkingSolo] = useState(false)
   const [soloError, setSoloError] = useState<string | null>(null)
+  const [isReadingWeb, setIsReadingWeb] = useState(false)
+  const [readingError, setReadingError] = useState<string | null>(null)
   const [isReflectingSolo, setIsReflectingSolo] = useState(false)
 
   const [mindLogs, setMindLogs] = useState<MindLogEntry[]>(() => [
@@ -247,6 +251,7 @@ export default function App() {
             genome: brainRef.current.genome,
             identity: brainRef.current.identity,
             beliefs: brainRef.current.beliefs,
+            readingLogs: brainRef.current.readingLogs,
             metabolism: brainRef.current.metabolism,
             graph: brainRef.current.graph,
             workingThoughts: brainRef.current.workingThoughts,
@@ -486,6 +491,104 @@ export default function App() {
     setIsThinkingSolo(false)
   }
 
+  // Cultivation Mode: Autonomous Reading Room (news / books / novels / co-reading)
+  const handleRunAutonomousReading = async (opts: ReadingRequestOptions) => {
+    if (isReadingWeb) return
+    setIsReadingWeb(true)
+    setReadingError(null)
+    setActiveExpression('1desk')
+    setCaption(
+      opts.customExcerpt
+        ? '正在細讀你分享給我的這段文字…'
+        : opts.preferredKind === 'auto'
+        ? '正在自己決定要看今日新聞、找書還是翻小說…'
+        : `正在尋找${READING_KIND_META[opts.preferredKind].label}並寫下心得…`
+    )
+    pushMindLog(
+      'tool',
+      'READING',
+      opts.customExcerpt
+        ? `開始共讀朋友分享的段落：${opts.customTitle || '貼文共讀'}`
+        : `啟動閱讀漫遊（模式：${opts.preferredKind}${opts.customQuery ? `，關鍵字：${opts.customQuery}` : ''}）`
+    )
+
+    const res = await runAutonomousReading({
+      settings,
+      genome: brainRef.current.genome,
+      identity: brainRef.current.identity,
+      metabolism: brainRef.current.metabolism,
+      recentLogs: brainRef.current.readingLogs,
+      preferredKind: opts.preferredKind,
+      customQuery: opts.customQuery,
+      customTitle: opts.customTitle,
+      customExcerpt: opts.customExcerpt,
+    })
+
+    if (res.ok && res.log) {
+      const createdLog = res.log
+      setActiveExpression(createdLog.passedImmune ? '4OAO' : '5QAQ')
+      setCaption(`看完${READING_KIND_META[createdLog.kind].short}「${createdLog.title.slice(0, 18)}」，寫好了心得！`)
+      pushMindLog(
+        'evolution',
+        'READ_LOG',
+        `[${READING_KIND_META[createdLog.kind].label}] ${createdLog.title}\n理由：${createdLog.decisionReason}\n心得：${createdLog.reflection}`
+      )
+      setBrain((prev) => ({
+        ...prev,
+        readingLogs: [...prev.readingLogs, createdLog],
+        beliefs: res.newBelief ? [...prev.beliefs, res.newBelief] : prev.beliefs,
+        graph:
+          res.graphLinks.length > 0
+            ? upsertEntityLinks(
+                prev.graph,
+                res.graphLinks,
+                `閱讀${READING_KIND_META[createdLog.kind].short}：${createdLog.title}`
+              )
+            : prev.graph,
+        identity: {
+          ...prev.identity,
+          antiSycophancyScore: createdLog.passedImmune
+            ? Math.min(100, prev.identity.antiSycophancyScore + 2)
+            : prev.identity.antiSycophancyScore,
+          curiosities:
+            res.newCuriosity && !prev.identity.curiosities.includes(res.newCuriosity)
+              ? [...prev.identity.curiosities.slice(-6), res.newCuriosity]
+              : prev.identity.curiosities,
+        },
+      }))
+    } else {
+      setActiveExpression('5QAQ')
+      setReadingError(res.error ?? '這次閱讀沒能順利完成，請稍後再試。')
+    }
+
+    setIsReadingWeb(false)
+  }
+
+  // Bridge: Bring an autonomous reading reflection into Friendship Mode as a natural conversation opener
+  const handleDiscussReading = (log: ReadingLog) => {
+    setBrain((prev) => ({
+      ...prev,
+      readingLogs: prev.readingLogs.map((r) =>
+        r.id === log.id ? { ...r, sharedWithFriend: true } : r
+      ),
+      messages: [
+        ...prev.messages,
+        {
+          id: createId('msg'),
+          role: 'assistant',
+          content: log.shareOpener,
+          thought: `剛讀完「${log.title}」的個人心得：${log.reflection}`,
+          createdAt: Date.now(),
+          isProactive: true,
+        },
+      ],
+    }))
+    setMode('friendship')
+    setActiveExpression('3clever')
+    setCaption(`來聊聊我剛看的「${log.title.slice(0, 16)}」吧！`)
+    pushMindLog('thought', 'SHARE_READ', `把閱讀心得《${log.title}》帶回交友模式展開話題。`)
+  }
+
   // Cultivation Mode: Sparring Debate Thread
   const handleSendSparring = useCallback(
     async (text: string) => {
@@ -696,6 +799,7 @@ export default function App() {
       identity: snapshot.identity ?? defaults.identity,
       beliefs: snapshot.beliefs ?? defaults.beliefs,
       sparringMessages: snapshot.sparringMessages ?? [],
+      readingLogs: snapshot.readingLogs ?? [],
     })
     pushMindLog('thought', 'RESTORE', '已從 JSON 快照還原完整大腦狀態。')
   }
@@ -712,6 +816,9 @@ export default function App() {
 
   const neuronCount = brain.graph.nodes.filter((n) => n.type !== 'origin').length
   const stageMeta = ACQUAINTANCE_STAGE_META[brain.identity.acquaintanceStage]
+  const unsharedReading = [...brain.readingLogs]
+    .reverse()
+    .find((r) => r.passedImmune && !r.sharedWithFriend)
 
   return (
     <div className="app-shell">
@@ -770,7 +877,11 @@ export default function App() {
               >
                 <Compass size={13} />
                 <span>養成模式</span>
-                <span className="mode-badge">{brain.beliefs.length} 觀點</span>
+                <span className="mode-badge">
+                  {brain.readingLogs.length > 0
+                    ? `${brain.readingLogs.length} 筆記`
+                    : `${brain.beliefs.length} 觀點`}
+                </span>
               </button>
             </div>
 
@@ -797,6 +908,7 @@ export default function App() {
               beliefCount={brain.beliefs.length}
               lastReflectionSummary={brain.identity.lastSoloReflection?.summary}
               lastReflectionQuestion={brain.identity.lastSoloReflection?.newQuestion}
+              unsharedReading={unsharedReading}
               messages={brain.messages}
               isStreaming={isStreaming}
               settings={settings}
@@ -806,6 +918,7 @@ export default function App() {
               onRegenerate={handleRegenerate}
               onClearChat={() => setBrain((prev) => ({ ...prev, messages: [] }))}
               onRateMessage={handleRateMessage}
+              onDiscussReading={handleDiscussReading}
               onOpenSettings={() => setSettingsOpen(true)}
               onOpenMind={() => setMindOpen(true)}
               onSwitchToCultivation={() => setMode('cultivation')}
@@ -814,10 +927,14 @@ export default function App() {
             <CultivationPanel
               companionName={brain.genome.companionName}
               identity={brain.identity}
+              metabolism={brain.metabolism}
               beliefs={brain.beliefs}
+              readingLogs={brain.readingLogs}
               sparringMessages={brain.sparringMessages}
               isThinkingSolo={isThinkingSolo}
               soloError={soloError}
+              isReadingWeb={isReadingWeb}
+              readingError={readingError}
               isSparringStreaming={isSparringStreaming}
               onRunSoloTopic={handleRunSoloTopic}
               onDeleteBelief={(id) =>
@@ -826,6 +943,14 @@ export default function App() {
                   beliefs: prev.beliefs.filter((b) => b.id !== id),
                 }))
               }
+              onRunAutonomousReading={handleRunAutonomousReading}
+              onDeleteReadingLog={(id) =>
+                setBrain((prev) => ({
+                  ...prev,
+                  readingLogs: prev.readingLogs.filter((r) => r.id !== id),
+                }))
+              }
+              onDiscussReading={handleDiscussReading}
               onSendSparring={handleSendSparring}
               onStopSparring={stopSparring}
               onClearSparring={() => setBrain((prev) => ({ ...prev, sparringMessages: [] }))}

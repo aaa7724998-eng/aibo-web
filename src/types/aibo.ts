@@ -98,6 +98,24 @@ export interface SoloReflectionRecord {
   timestamp: number
 }
 
+export type ReadingKind = 'news' | 'book' | 'novel'
+
+export interface ReadingLog {
+  id: string
+  kind: ReadingKind
+  decisionReason: string
+  title: string
+  authorOrSource: string
+  sourceUrl?: string
+  excerpt: string
+  immuneCheck: string
+  passedImmune: boolean
+  reflection: string
+  shareOpener: string
+  sharedWithFriend: boolean
+  createdAt: number
+}
+
 export interface SelfIdentity {
   traits: string[]
   curiosities: string[]
@@ -259,4 +277,5 @@ export interface AiboStateSnapshot {
   identity?: SelfIdentity
   beliefs?: SelfBelief[]
   sparringMessages?: ChatMessage[]
+  readingLogs?: ReadingLog[]
 }

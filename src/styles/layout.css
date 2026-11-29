@@ -1220,6 +1220,143 @@
   gap: 4px;
 }
 
+/* Autonomous Reading Room & Friendship Opener Banner */
+.reading-inclination {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.reading-kind-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.reading-kind-row .btn {
+  justify-content: center;
+  padding: 7px 8px;
+  font-size: 12px;
+}
+
+.reading-card {
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: riseIn 200ms ease;
+}
+
+.reading-kind-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.reading-kind-pill.kind-news {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.reading-kind-pill.kind-book {
+  background-color: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.reading-kind-pill.kind-novel {
+  background-color: var(--warm-soft);
+  color: var(--warm);
+}
+
+.reading-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.reading-source-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.reading-source-link:hover {
+  text-decoration: underline;
+}
+
+.reading-reason {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.reading-immune-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.reading-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.reading-opener-banner {
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-left: 3px solid var(--warm);
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.reading-opener-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.reading-opener-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--warm);
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 960px) {
   .studio-workspace {
@@ -1373,6 +1510,16 @@
   }
 
   .cultivation-subbar {
-    padding: 8px 12px 0;
+    padding: 8px 10px 0;
+  }
+
+  .cultivation-subbar .tab-btn {
+    padding: 6px 4px;
+    font-size: 11px;
+    gap: 3px;
+  }
+
+  .reading-kind-row {
+    grid-template-columns: 1fr;
   }
 }

@@ -161,3 +161,93 @@ describe('Independent Thinking Cultivation & Acquaintance Stages', () => {
     expect(reflect.record?.sycophancyCheck).toBeTruthy()
   })
 })
+
+describe('Autonomous Reading Engine (News / Books / Novels)', () => {
+  it('chooses news in morning, book in afternoon, novel at night/low energy, and avoids repetition', async () => {
+    const { createInitialIdentity, INITIAL_METABOLISM: baseMeta } = await import(
+      '../config/defaultGenome'
+    )
+    const { decideReadingKind } = await import('./readingEngine')
+    const identity = createInitialIdentity()
+
+    const morning = decideReadingKind({
+      metabolism: { ...baseMeta, energy: 85, valence: 0.2 },
+      identity,
+      recentLogs: [],
+      now: new Date(2026, 10, 29, 9, 0, 0),
+    })
+    expect(morning.kind).toBe('news')
+
+    const afternoon = decideReadingKind({
+      metabolism: { ...baseMeta, energy: 75, valence: 0.1 },
+      identity,
+      recentLogs: [],
+      now: new Date(2026, 10, 29, 15, 0, 0),
+    })
+    expect(afternoon.kind).toBe('book')
+
+    const lateNight = decideReadingKind({
+      metabolism: { ...baseMeta, energy: 70, valence: 0.1 },
+      identity,
+      recentLogs: [],
+      now: new Date(2026, 10, 29, 23, 0, 0),
+    })
+    expect(lateNight.kind).toBe('novel')
+
+    const lowEnergyDay = decideReadingKind({
+      metabolism: { ...baseMeta, energy: 30, valence: 0.0 },
+      identity,
+      recentLogs: [],
+      now: new Date(2026, 10, 29, 10, 0, 0),
+    })
+    expect(lowEnergyDay.kind).toBe('novel')
+
+    const fakeNovelLog = {
+      id: 'r1',
+      kind: 'novel' as const,
+      decisionReason: 'test',
+      title: '《小王子》',
+      authorOrSource: '經典文學',
+      excerpt: 'excerpt',
+      immuneCheck: 'ok',
+      passedImmune: true,
+      reflection: 'nice',
+      shareOpener: 'hi',
+      sharedWithFriend: false,
+      createdAt: Date.now(),
+    }
+    const antiRepeat = decideReadingKind({
+      metabolism: { ...baseMeta, energy: 35, valence: 0.0 },
+      identity,
+      recentLogs: [fakeNovelLog, { ...fakeNovelLog, id: 'r2' }],
+      now: new Date(2026, 10, 29, 23, 0, 0),
+    })
+    expect(antiRepeat.kind).toBe('book')
+  })
+
+  it('runs co-reading reflection cleanly in Demo mode with immune check and share opener', async () => {
+    const { DEFAULT_GENOME: genome, createInitialIdentity, INITIAL_METABOLISM: meta } =
+      await import('../config/defaultGenome')
+    const { DEFAULT_SETTINGS } = await import('../config/providers')
+    const { runAutonomousReading } = await import('./readingEngine')
+
+    const res = await runAutonomousReading({
+      settings: DEFAULT_SETTINGS,
+      genome,
+      identity: createInitialIdentity(),
+      metabolism: meta,
+      recentLogs: [],
+      preferredKind: 'novel',
+      customTitle: '《銀河鐵道之夜》',
+      customExcerpt: '喬邦尼看著窗外像碎鑽一樣的銀河，心想什麼才是真正的幸福。',
+    })
+
+    expect(res.ok).toBe(true)
+    expect(res.log?.kind).toBe('novel')
+    expect(res.log?.title).toBe('《銀河鐵道之夜》')
+    expect(res.log?.passedImmune).toBe(true)
+    expect(res.log?.reflection.length).toBeGreaterThan(15)
+    expect(res.log?.shareOpener.length).toBeGreaterThan(10)
+    expect(res.graphLinks.length).toBeGreaterThan(0)
+  })
+})
