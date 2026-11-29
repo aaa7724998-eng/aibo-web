@@ -61,6 +61,94 @@ export interface AgentContext {
   onMindLog: (kind: 'thought' | 'tool' | 'memory', tag: string, content: string) => void
 }
 
+const READING_KIND_LABEL: Record<ReadingLog['kind'], string> = {
+  news: '新聞',
+  book: '書籍',
+  novel: '小說',
+  anime: '動漫',
+}
+
+function extractRecallTokens(text: string): string[] {
+  const clean = text.toLowerCase().trim()
+  if (!clean) return []
+  const tokens = new Set<string>()
+
+  // Latin / numeric words (length >= 2)
+  for (const m of clean.matchAll(/[a-z0-9]{2,}/g)) {
+    tokens.add(m[0])
+  }
+
+  // CJK 2-gram & 3-gram slices for Chinese titles/topics (e.g. 芙莉蓮, 黃仁勳, 原子習慣)
+  const stopPhrases = new Set(['什麼', '覺得', '這個', '那個', '我們', '你們', '沒有', '可以', '是不是', '怎麼', '一下', '真的', '時候', '最近', '以前', '看過', '動漫', '新聞', '小說'])
+  for (const seg of clean.matchAll(/[\u4e00-\u9fff]{2,}/g)) {
+    const s = seg[0]
+    for (let i = 0; i <= s.length - 2; i++) {
+      const bi = s.slice(i, i + 2)
+      if (!stopPhrases.has(bi)) tokens.add(bi)
+      if (i <= s.length - 3) {
+        const tri = s.slice(i, i + 3)
+        if (!stopPhrases.has(tri)) tokens.add(tri)
+      }
+    }
+  }
+
+  return Array.from(tokens).slice(0, 48)
+}
+
+/**
+ * Lightweight Reading & Anime Memory RAG:
+ * Automatically recalls older passed reading/anime logs when the friend mentions
+ * a related title, character, topic, or theme, while keeping recent logs fresh.
+ */
+export function recallRelevantReadings(
+  readingLogs: ReadingLog[],
+  queryText: string,
+  recentLimit = 3,
+  recallLimit = 3
+): { recent: ReadingLog[]; recalled: ReadingLog[] } {
+  const passed = readingLogs.filter((r) => r.passedImmune)
+  if (passed.length === 0) return { recent: [], recalled: [] }
+
+  const recent = recentLimit > 0 ? passed.slice(-recentLimit) : []
+  const recentIds = new Set(recent.map((r) => r.id))
+  const older = passed.filter((r) => !recentIds.has(r.id))
+  if (older.length === 0 || !queryText.trim()) {
+    return { recent, recalled: [] }
+  }
+
+  const lowerQuery = queryText.toLowerCase()
+  const tokens = extractRecallTokens(queryText)
+
+  const scored = older
+    .map((log) => {
+      const normTitle = log.title.replace(/[《》「」『』【】]/g, '').toLowerCase().trim()
+      const haystackTitle = normTitle
+      const haystackMeta = `${log.authorOrSource} ${log.episodeLabel || ''}`.toLowerCase()
+      const haystackBody = `${log.reflection} ${log.nextPrediction || ''}`.toLowerCase()
+
+      let score = 0
+      if (normTitle.length >= 2 && lowerQuery.includes(normTitle)) {
+        score += 12
+      }
+      for (const tok of tokens) {
+        if (haystackTitle.includes(tok)) {
+          score += tok.length >= 3 ? 5 : 3.5
+        } else if (haystackMeta.includes(tok)) {
+          score += 2
+        } else if (haystackBody.includes(tok)) {
+          score += tok.length >= 3 ? 2 : 1.2
+        }
+      }
+      return { log, score }
+    })
+    .filter((item) => item.score >= 3.5)
+    .sort((a, b) => b.score - a.score || b.log.createdAt - a.log.createdAt)
+    .slice(0, recallLimit)
+    .map((item) => item.log)
+
+  return { recent, recalled: scored }
+}
+
 export function buildAiboSystemPrompt(ctx?: AgentContext): string {
   if (!ctx) return ''
 
@@ -124,17 +212,30 @@ ${beliefSection}${
     sections.push(`## 最近的內心獨白\n${workingThoughts.trim().slice(0, 380)}`)
   }
 
-  const passedReadings = readingLogs.filter((r) => r.passedImmune).slice(-4)
-  if (passedReadings.length > 0) {
-    const kindLabel = { news: '新聞', book: '書籍', novel: '小說', anime: '動漫' } as const
-    const readingLines = passedReadings
-      .map(
-        (r) =>
-          `- [${kindLabel[r.kind]}] ${r.title}${r.episodeLabel ? `（${r.episodeLabel}）` : ''}：${r.reflection.slice(0, 150)}`
-      )
-      .join('\n')
+  const { recent: recentReadings, recalled: recalledReadings } = recallRelevantReadings(
+    readingLogs,
+    latestUserText,
+    3,
+    3
+  )
+  const formatReadingLine = (r: ReadingLog) =>
+    `- [${READING_KIND_LABEL[r.kind]}] ${r.title}${r.episodeLabel ? `（${r.episodeLabel}）` : ''}：${r.reflection.slice(0, 180)}${
+      r.nextPrediction ? `（當時猜測：${r.nextPrediction.slice(0, 80)}）` : ''
+    }`
+
+  if (recalledReadings.length > 0) {
     sections.push(
-      `## 我最近自己看過的新聞、書、小說與動漫心得（聊到相關話題或想分享生活時可自然提起）\n${readingLines}`
+      `## 剛剛聊到的相關過往閱讀／追番記憶（從書架長期記憶喚醒）\n${recalledReadings
+        .map(formatReadingLine)
+        .join('\n')}`
+    )
+  }
+
+  if (recentReadings.length > 0) {
+    sections.push(
+      `## 我最近自己看過的新聞、書、小說與動漫心得（聊到相關話題或想分享生活時可自然提起）\n${recentReadings
+        .map(formatReadingLine)
+        .join('\n')}`
     )
   }
 
@@ -383,16 +484,36 @@ export async function executeAiboTool(
   if (toolName === 'search_memory') {
     const query = typeof args.query === 'string' ? args.query.trim() : ''
     const result = queryMemories(ctx.graph, query, 6)
+    const { recalled, recent } = recallRelevantReadings(ctx.readingLogs ?? [], query, 0, 4)
+    const matchedReads = query ? recalled : recent.slice(-3)
+    const readingText =
+      matchedReads.length > 0
+        ? `\n相關閱讀／追番筆記：\n${matchedReads
+            .map(
+              (r) =>
+                `- [${READING_KIND_LABEL[r.kind]}] ${r.title}${
+                  r.episodeLabel ? `（${r.episodeLabel}）` : ''
+                }：${r.reflection.slice(0, 160)}`
+            )
+            .join('\n')}`
+        : ''
+
     ctx.onActivity({
       id: createId('act'),
       type: 'memory_searched',
-      label: `回憶：「${query || '核心'}」（${result.nodes.length} 個節點）`,
+      label: `回憶：「${query || '核心'}」（${result.nodes.length + matchedReads.length} 筆）`,
     })
-    ctx.onMindLog('memory', 'RAG', `擴散激活檢索「${query}」，命中 ${result.nodes.length} 個神經元`)
+    ctx.onMindLog(
+      'memory',
+      'RAG',
+      `擴散激活檢索「${query}」，命中 ${result.nodes.length} 個神經元、${matchedReads.length} 篇書架筆記`
+    )
     return {
       ok: true,
-      count: result.nodes.length,
-      summary: result.formattedPrompt || '未找到高度相關的封存節點。',
+      count: result.nodes.length + matchedReads.length,
+      summary:
+        `${result.formattedPrompt || ''}${readingText}`.trim() ||
+        '未找到高度相關的封存節點或閱讀筆記。',
     }
   }
 

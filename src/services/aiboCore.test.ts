@@ -318,4 +318,44 @@ Dialogue: 0,0:00:10.00,0:00:13.00,Default,,0,0,0,,{\\an8}我們再去看看半�
     expect(ep1.log?.episodeLabel).toBe('第 1 集')
     expect(ep1.log?.nextPrediction).toBeTruthy()
   })
+
+  it('recalls older passed anime/reading memories by keyword while filtering out unverified hoaxes', async () => {
+    const { recallRelevantReadings } = await import('./agentHarness')
+    const makeLog = (
+      id: string,
+      kind: 'news' | 'book' | 'novel' | 'anime',
+      title: string,
+      reflection: string,
+      passedImmune = true
+    ) => ({
+      id,
+      kind,
+      decisionReason: 'auto',
+      title,
+      authorOrSource: 'test',
+      excerpt: 'excerpt',
+      immuneCheck: passedImmune ? 'ok' : '疑似謠言',
+      passedImmune,
+      reflection,
+      shareOpener: 'hi',
+      sharedWithFriend: false,
+      episodeLabel: kind === 'anime' ? '第 1 集' : undefined,
+      createdAt: Number(id.replace(/\D/g, '')) || 1,
+    })
+
+    const logs = [
+      makeLog('r1', 'anime', '《葬送的芙莉蓮》', '欣梅爾過世後芙莉蓮開始踏上了解人類的旅程，超戳心。', true),
+      makeLog('r2', 'news', '黃仁勳惡作劇假新聞', '這則看起來完全像惡作劇謠言。', false),
+      makeLog('r3', 'book', '《原子習慣》', '每天進步 1% 的複利效應。', true),
+      makeLog('r4', 'novel', '《小王子》', '馴養意味著建立連結。', true),
+      makeLog('r5', 'book', '《心流》', '全神貫注在挑戰與能力平衡點。', true),
+    ]
+
+    const res = recallRelevantReadings(logs, '你還記得以前看過的芙莉蓮嗎？欣梅爾那段好感人', 3, 3)
+    expect(res.recent.map((r) => r.id)).toEqual(['r3', 'r4', 'r5'])
+    expect(res.recalled.map((r) => r.id)).toContain('r1')
+
+    const hoaxQuery = recallRelevantReadings(logs, '你記得黃仁勳那個新聞嗎？', 3, 3)
+    expect(hoaxQuery.recalled.some((r) => r.id === 'r2')).toBe(false)
+  })
 })

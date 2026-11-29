@@ -191,7 +191,7 @@ export async function saveBrainState(state: PersistedBrainState): Promise<void> 
     ...state,
     messages: state.messages.slice(-180),
     sparringMessages: state.sparringMessages.slice(-100),
-    readingLogs: state.readingLogs.slice(-50),
+    readingLogs: state.readingLogs.slice(-120),
   }
 
   try {
