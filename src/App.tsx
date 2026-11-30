@@ -1,6 +1,11 @@
-import { Coffee, Compass, Grid3X3, Loader2, Users } from 'lucide-react'
+import { Coffee, Compass, Crown, Grid3X3, Loader2, Users } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChatPanel } from './components/ChatPanel'
+import {
+  ChessPanel,
+  type ChessGameSummary,
+  type ChessStats,
+} from './components/ChessPanel'
 import { CultivationPanel, type ReadingRequestOptions } from './components/CultivationPanel'
 import { EvolutionModal } from './components/EvolutionModal'
 import {
@@ -115,6 +120,23 @@ export default function App() {
       const raw = localStorage.getItem('aibo_web_gomoku_stats_v1')
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<GomokuStats>
+        return {
+          userWins: Number(parsed.userWins) || 0,
+          aiboWins: Number(parsed.aiboWins) || 0,
+          draws: Number(parsed.draws) || 0,
+        }
+      }
+    } catch {
+      // Ignore parse error
+    }
+    return { userWins: 0, aiboWins: 0, draws: 0 }
+  })
+  const [gameTab, setGameTab] = useState<'gomoku' | 'chess'>('gomoku')
+  const [chessStats, setChessStats] = useState<ChessStats>(() => {
+    try {
+      const raw = localStorage.getItem('aibo_web_chess_stats_v1')
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<ChessStats>
         return {
           userWins: Number(parsed.userWins) || 0,
           aiboWins: Number(parsed.aiboWins) || 0,
@@ -1337,6 +1359,70 @@ export default function App() {
     [attachEmbeddingToEpisode, pushMindLog]
   )
 
+  const handleChessFinished = useCallback(
+    (summary: ChessGameSummary) => {
+      setChessStats((prev) => {
+        const next: ChessStats = {
+          userWins: prev.userWins + (summary.outcome === 'user_win' ? 1 : 0),
+          aiboWins: prev.aiboWins + (summary.outcome === 'aibo_win' ? 1 : 0),
+          draws: prev.draws + (summary.outcome === 'draw' ? 1 : 0),
+        }
+        try {
+          localStorage.setItem('aibo_web_chess_stats_v1', JSON.stringify(next))
+        } catch {
+          // Ignore storage error
+        }
+        return next
+      })
+
+      const now = Date.now()
+      const owner = brainRef.current.genome.ownerName
+      const outcomeLabel =
+        summary.outcome === 'user_win'
+          ? `${owner}將死獲勝`
+          : summary.outcome === 'aibo_win'
+          ? 'Aibo將死獲勝'
+          : summary.reason
+      const body = `${owner}與Aibo下西洋棋(${summary.difficulty})共${summary.moveCount}步>${outcomeLabel}`
+      const ep: EpisodicMemory = {
+        id: createId('ep'),
+        kind: 'chat',
+        dsl: encodeFallbackDsl({
+          kind: 'chat',
+          subject: '西洋棋對弈',
+          body,
+          timestamp: now,
+        }),
+        keywords: extractMemoryKeywords(`西洋棋 對弈 ${outcomeLabel} ${owner}`, ['西洋棋']),
+        gloss: `西洋棋對弈（${summary.moveCount} 步）：${outcomeLabel}`,
+        sourceChars: body.length + 24,
+        salience: 7,
+        createdAt: now,
+      }
+
+      setBrain((prev) => ({
+        ...prev,
+        episodes: [...prev.episodes, ep],
+        graph: upsertEntityLinks(
+          prev.graph,
+          [
+            {
+              source: 'user',
+              target: '西洋棋',
+              relation: '一起下過',
+              category: '日常生活',
+              tier: 'archival',
+            },
+          ],
+          `下完一盤西洋棋（${summary.moveCount} 步，${outcomeLabel}）`
+        ),
+      }))
+      attachEmbeddingToEpisode(ep)
+      pushMindLog('memory', 'CHESS', `西洋棋紀錄已封存：${outcomeLabel}（共 ${summary.moveCount} 步）`)
+    },
+    [attachEmbeddingToEpisode, pushMindLog]
+  )
+
   const handleDiscussGomoku = useCallback(
     (opener: string, summaryThought: string) => {
       setBrain((prev) => ({
@@ -1355,7 +1441,7 @@ export default function App() {
       }))
       setMode('friendship')
       setActiveExpression('3clever')
-      setCaption('回聊天室復盤剛才那盤五子棋！')
+      setCaption('回聊天室復盤剛才那盤棋！')
     },
     []
   )
@@ -1400,7 +1486,7 @@ export default function App() {
         <div className="right-workspace">
           {/* Mode Switcher + Solo Reflection Bridge */}
           <div className="mode-bar">
-            <div className="mode-segmented" role="tablist" aria-label="切換交友、養成與五子棋模式">
+            <div className="mode-segmented" role="tablist" aria-label="切換交友、養成與棋室模式">
               <button
                 id="btn-mode-friendship"
                 type="button"
@@ -1439,13 +1525,11 @@ export default function App() {
                 className={`mode-pill ${mode === 'gomoku' ? 'active' : ''}`}
                 onClick={() => setMode('gomoku')}
               >
-                <Grid3X3 size={13} />
-                <span>五子棋</span>
-                {gomokuStats.userWins + gomokuStats.aiboWins > 0 && (
-                  <span className="mode-badge">
-                    {gomokuStats.userWins}:{gomokuStats.aiboWins}
-                  </span>
-                )}
+                <Crown size={13} />
+                <span>棋室</span>
+                <span className="mode-badge">
+                  {gameTab === 'chess' ? '西洋棋' : '五子棋'}
+                </span>
               </button>
             </div>
 
@@ -1488,15 +1572,52 @@ export default function App() {
               onSwitchToCultivation={() => setMode('cultivation')}
             />
           ) : mode === 'gomoku' ? (
-            <GomokuPanel
-              companionName={brain.genome.companionName}
-              ownerName={brain.genome.ownerName}
-              stats={gomokuStats}
-              onSetExpression={setActiveExpression}
-              onSetCaption={setCaption}
-              onGameFinished={handleGomokuFinished}
-              onDiscussGame={handleDiscussGomoku}
-            />
+            <section className="gomoku-panel thin-scroll" aria-label="Aibo 棋室">
+              <div className="game-room-subbar">
+                <div className="tabs-pill-group" style={{ gridTemplateColumns: '1fr 1fr' }}>
+                  <button
+                    id="tab-game-gomoku"
+                    type="button"
+                    className={`tab-btn ${gameTab === 'gomoku' ? 'active' : ''}`}
+                    onClick={() => setGameTab('gomoku')}
+                  >
+                    <Grid3X3 size={13} />
+                    <span>五子棋 (15×15)</span>
+                  </button>
+                  <button
+                    id="tab-game-chess"
+                    type="button"
+                    className={`tab-btn ${gameTab === 'chess' ? 'active' : ''}`}
+                    onClick={() => setGameTab('chess')}
+                  >
+                    <Crown size={13} />
+                    <span>西洋棋 (8×8)</span>
+                  </button>
+                </div>
+              </div>
+
+              {gameTab === 'gomoku' ? (
+                <GomokuPanel
+                  companionName={brain.genome.companionName}
+                  ownerName={brain.genome.ownerName}
+                  stats={gomokuStats}
+                  onSetExpression={setActiveExpression}
+                  onSetCaption={setCaption}
+                  onGameFinished={handleGomokuFinished}
+                  onDiscussGame={handleDiscussGomoku}
+                />
+              ) : (
+                <ChessPanel
+                  companionName={brain.genome.companionName}
+                  ownerName={brain.genome.ownerName}
+                  stats={chessStats}
+                  onSetExpression={setActiveExpression}
+                  onSetCaption={setCaption}
+                  onGameFinished={handleChessFinished}
+                  onDiscussGame={handleDiscussGomoku}
+                />
+              )}
+            </section>
           ) : (
             <CultivationPanel
               companionName={brain.genome.companionName}

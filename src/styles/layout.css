@@ -1892,8 +1892,227 @@
     padding: 8px 8px 18px;
   }
 
-  .gomoku-board-frame {
+  .gomoku-board-frame,
+  .chess-board-frame {
     padding: 6px;
     border-radius: 12px;
   }
+}
+
+/* ============================================================================
+   Western Chess (西洋棋) Warm Walnut & Cream Atelier Board
+   ============================================================================ */
+
+.game-room-subbar {
+  width: 100%;
+  max-width: 540px;
+  margin: 0 auto 10px;
+}
+
+.chess-captured-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  font-size: 12px;
+}
+
+.chess-cap-label {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.chess-cap-pieces {
+  font-size: 15px;
+  letter-spacing: 1px;
+}
+
+.chess-board-frame {
+  width: 100%;
+  max-width: 456px;
+  margin: 2px auto 0;
+  padding: 8px;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #6d4c32, #4e3420);
+  box-shadow: 0 10px 26px rgba(34, 20, 8, 0.28), inset 0 1px 0 rgba(255, 240, 220, 0.22);
+}
+
+.chess-board {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 10px;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.chess-square {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  border: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: filter 100ms ease;
+}
+
+.chess-square.light {
+  background-color: #f0dfc4;
+}
+
+.chess-square.dark {
+  background-color: #b4845a;
+}
+
+[data-theme='dark'] .chess-square.light {
+  background-color: #dec8a4;
+}
+
+[data-theme='dark'] .chess-square.dark {
+  background-color: #936844;
+}
+
+.chess-square.last-move {
+  box-shadow: inset 0 0 0 999px rgba(232, 184, 72, 0.34);
+}
+
+.chess-square.selected {
+  box-shadow: inset 0 0 0 999px rgba(196, 102, 74, 0.38);
+}
+
+.chess-square.in-check {
+  box-shadow: inset 0 0 0 999px rgba(217, 68, 54, 0.48);
+}
+
+.chess-square.legal-move::after {
+  content: '';
+  position: absolute;
+  width: 28%;
+  height: 28%;
+  border-radius: 50%;
+  background-color: rgba(48, 32, 16, 0.32);
+  pointer-events: none;
+}
+
+.chess-square.legal-capture::after {
+  content: '';
+  position: absolute;
+  inset: 7%;
+  border-radius: 50%;
+  border: 3px solid rgba(196, 70, 48, 0.65);
+  pointer-events: none;
+}
+
+.chess-coord-rank,
+.chess-coord-file {
+  position: absolute;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1;
+  pointer-events: none;
+  opacity: 0.72;
+}
+
+.chess-coord-rank {
+  top: 3px;
+  left: 3px;
+}
+
+.chess-coord-file {
+  bottom: 2px;
+  right: 3px;
+}
+
+.chess-square.light .chess-coord-rank,
+.chess-square.light .chess-coord-file {
+  color: #7d5736;
+}
+
+.chess-square.dark .chess-coord-rank,
+.chess-square.dark .chess-coord-file {
+  color: #f4e6cf;
+}
+
+.chess-piece {
+  position: relative;
+  z-index: 1;
+  font-size: clamp(26px, 7.6vw, 42px);
+  line-height: 1;
+  pointer-events: none;
+  transition: transform 110ms ease;
+}
+
+.chess-piece.white {
+  color: #fffdf8;
+  text-shadow:
+    0 1px 0 #3a2614,
+    0 -1px 0 #3a2614,
+    1px 0 0 #3a2614,
+    -1px 0 0 #3a2614,
+    0 2px 4px rgba(34, 20, 8, 0.38);
+}
+
+.chess-piece.black {
+  color: #1c1612;
+  text-shadow:
+    0 1px 1px rgba(255, 245, 228, 0.45),
+    0 2px 4px rgba(15, 10, 5, 0.35);
+}
+
+.chess-promo-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(24, 16, 10, 0.56);
+  backdrop-filter: blur(2px);
+}
+
+.chess-promo-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-lg);
+}
+
+.chess-promo-row {
+  display: flex;
+  gap: 8px;
+}
+
+.chess-promo-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.chess-promo-btn:hover {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
 }

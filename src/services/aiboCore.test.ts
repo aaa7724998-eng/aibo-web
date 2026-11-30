@@ -774,4 +774,22 @@ Dialogue: 0,0:00:10.00,0:00:13.00,Default,,0,0,0,,{\\an8}我們再去看看半�
     expect(blockChoice?.col).toBe(9)
     expect(blockChoice?.tactic).toBe('block_four')
   })
+
+  it('plays legal Western Chess moves, spots mate-in-1 immediately, and captures hanging queens', async () => {
+    const { chooseChessMove } = await import('./chessEngine')
+
+    // 1. Scholar's mate-in-1 for White: Qxf7#
+    const mateFen = 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4'
+    const mateChoice = chooseChessMove(mateFen, 'standard')
+    expect(mateChoice).not.toBeNull()
+    expect(mateChoice?.move.san).toBe('Qxf7#')
+    expect(mateChoice?.tactic).toBe('checkmate')
+
+    // 2. Black should capture White's completely undefended Queen on d5 with its Knight on c3/f6
+    const hangingQueenFen = 'rnb1kbnr/pppp1ppp/5n2/3Q4/4P3/8/PPPP1PPP/RNB1KBNR b KQkq - 0 3'
+    const capChoice = chooseChessMove(hangingQueenFen, 'standard')
+    expect(capChoice).not.toBeNull()
+    expect(capChoice?.move.to).toBe('d5')
+    expect(capChoice?.move.captured).toBe('q')
+  })
 })

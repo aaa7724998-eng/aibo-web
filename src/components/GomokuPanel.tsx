@@ -289,8 +289,7 @@ export function GomokuPanel({
     (moves[moves.length - 1].stone === userStone || moves.length >= 2)
 
   return (
-    <section className="gomoku-panel thin-scroll" aria-label="與 Aibo 下五子棋">
-      <div className="gomoku-container">
+    <div className="gomoku-container" aria-label="與 Aibo 下五子棋">
         {/* Top Controls & Score */}
         <div className="gomoku-header-card">
           <div className="gomoku-top-row">
@@ -517,8 +516,7 @@ export function GomokuPanel({
               )}
             </div>
           </div>
-        </div>
       </div>
-    </section>
+    </div>
   )
 }
