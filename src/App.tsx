@@ -1,36 +1,21 @@
-import { Coffee, Compass, Crown, Grid3X3, Loader2, Users } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Coffee, Compass, Crown, Loader2, Users } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { ChatPanel } from './components/ChatPanel'
-import {
-  ChessPanel,
-  type ChessGameSummary,
-  type ChessStats,
-} from './components/ChessPanel'
-import { CultivationPanel, type ReadingRequestOptions } from './components/CultivationPanel'
-import { EvolutionModal } from './components/EvolutionModal'
-import {
-  GomokuPanel,
-  type GomokuGameSummary,
-  type GomokuStats,
-} from './components/GomokuPanel'
 import { Live2DStage } from './components/Live2DStage'
-import { MindDrawer } from './components/MindDrawer'
-import { SettingsModal } from './components/SettingsModal'
 import { TopBar } from './components/TopBar'
 import {
   ACQUAINTANCE_STAGE_META,
   deriveAcquaintanceStage,
 } from './config/defaultGenome'
 import { DEFAULT_SETTINGS, getActiveModelId } from './config/providers'
+import type { GameRoomTab } from './features/games/GameRoomPanel'
+import { useCloudLife } from './hooks/useCloudLife'
+import { useCultivationActions } from './hooks/useCultivationActions'
+import { useGameMemories } from './hooks/useGameMemories'
+import { useVectorBackfill } from './hooks/useVectorBackfill'
 import { didEndWithQuestion, extractLikedVoiceSamples } from './services/agentHarness'
 import { splitThoughtAndSpeech, streamChatResponse } from './services/aiClient'
-import { fetchCloudDiary, filterNewCloudEntries } from './services/cloudDiary'
-import {
-  buildSparringSystemPrompt,
-  runSoloCultivation,
-  runSoloReflection,
-} from './services/cultivationEngine'
-import { generateProactiveWhisper, runBackgroundReflection } from './services/evolutionEngine'
+import { runBackgroundReflection } from './services/evolutionEngine'
 import {
   decayMemory,
   deleteNodeById,
@@ -40,8 +25,6 @@ import {
 import {
   buildEpisodeFromBelief,
   buildEpisodeFromReading,
-  encodeFallbackDsl,
-  extractMemoryKeywords,
   recallEpisodicMemories,
 } from './services/memoryCodec'
 import {
@@ -50,7 +33,6 @@ import {
   suggestExpressionFromContext,
   updateMetabolismAfterTurn,
 } from './services/metabolism'
-import { READING_KIND_META, runAutonomousReading } from './services/readingEngine'
 import {
   clearAllAiboData,
   createDefaultBrainState,
@@ -68,12 +50,7 @@ import {
   resetDailyUsage,
   subscribeDailyUsage,
 } from './services/usageTracker'
-import {
-  buildEpisodeEmbeddingText,
-  embedText,
-  embedTextDetailed,
-  getAvailableEmbeddingProvider,
-} from './services/vectorMemory'
+import { embedText, getAvailableEmbeddingProvider } from './services/vectorMemory'
 import type {
   AgentActivity,
   AiboStateSnapshot,
@@ -82,18 +59,48 @@ import type {
   ChatMessage,
   DailyUsageStore,
   DnaGenome,
-  EpisodicMemory,
   ExpressionId,
   HippocampusGraph,
   ImageAttachment,
   MindLogEntry,
   NeuronCategory,
-  ReadingLog,
   RlhfRating,
   SelfBelief,
   ThemeMode,
 } from './types/aibo'
 import { createId } from './utils/id'
+
+const GameRoomPanel = lazy(() => import('./features/games/GameRoomPanel'))
+const CultivationPanel = lazy(() => import('./components/CultivationPanel'))
+const MindDrawer = lazy(() =>
+  import('./components/MindDrawer').then((m) => ({ default: m.MindDrawer }))
+)
+const EvolutionModal = lazy(() =>
+  import('./components/EvolutionModal').then((m) => ({ default: m.EvolutionModal }))
+)
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+)
+
+function LazyPanelFallback({ label }: { label: string }) {
+  return (
+    <div
+      style={{
+        flex: 1,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        padding: 32,
+        color: 'var(--text-secondary)',
+        fontSize: 13,
+      }}
+    >
+      <Loader2 size={15} className="spin" />
+      <span>{label}</span>
+    </div>
+  )
+}
 
 export default function App() {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings())
@@ -102,52 +109,10 @@ export default function App() {
   const [dailyUsage, setDailyUsage] = useState<DailyUsageStore>(() => loadDailyUsage())
 
   const [mode, setMode] = useState<AppMode>('friendship')
+  const [gameTab, setGameTab] = useState<GameRoomTab>('gomoku')
   const [activeExpression, setActiveExpression] = useState<ExpressionId>('default')
   const [caption, setCaption] = useState('')
   const [isStreaming, setIsStreaming] = useState(false)
-  const [isSparringStreaming, setIsSparringStreaming] = useState(false)
-  const [isThinkingSolo, setIsThinkingSolo] = useState(false)
-  const [soloError, setSoloError] = useState<string | null>(null)
-  const [isReadingWeb, setIsReadingWeb] = useState(false)
-  const [readingError, setReadingError] = useState<string | null>(null)
-  const [isReflectingSolo, setIsReflectingSolo] = useState(false)
-  const [isBackfillingVectors, setIsBackfillingVectors] = useState(false)
-  const [vectorNotice, setVectorNotice] = useState<string | null>(null)
-  const [isSyncingCloud, setIsSyncingCloud] = useState(false)
-  const [cloudSyncNotice, setCloudSyncNotice] = useState<string | null>(null)
-  const [gomokuStats, setGomokuStats] = useState<GomokuStats>(() => {
-    try {
-      const raw = localStorage.getItem('aibo_web_gomoku_stats_v1')
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<GomokuStats>
-        return {
-          userWins: Number(parsed.userWins) || 0,
-          aiboWins: Number(parsed.aiboWins) || 0,
-          draws: Number(parsed.draws) || 0,
-        }
-      }
-    } catch {
-      // Ignore parse error
-    }
-    return { userWins: 0, aiboWins: 0, draws: 0 }
-  })
-  const [gameTab, setGameTab] = useState<'gomoku' | 'chess'>('gomoku')
-  const [chessStats, setChessStats] = useState<ChessStats>(() => {
-    try {
-      const raw = localStorage.getItem('aibo_web_chess_stats_v1')
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<ChessStats>
-        return {
-          userWins: Number(parsed.userWins) || 0,
-          aiboWins: Number(parsed.aiboWins) || 0,
-          draws: Number(parsed.draws) || 0,
-        }
-      }
-    } catch {
-      // Ignore parse error
-    }
-    return { userWins: 0, aiboWins: 0, draws: 0 }
-  })
 
   const [mindLogs, setMindLogs] = useState<MindLogEntry[]>(() => [
     {
@@ -165,13 +130,9 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   const abortRef = useRef<AbortController | null>(null)
-  const sparAbortRef = useRef<AbortController | null>(null)
   const brainRef = useRef(brain)
   const lastInteractionRef = useRef(0)
   const initialLastActiveRef = useRef<number | null>(null)
-  const startupAutoRanRef = useRef(false)
-  const syncingCloudRef = useRef(false)
-  const pulseBusyRef = useRef(false)
 
   useEffect(() => {
     lastInteractionRef.current = Date.now()
@@ -233,306 +194,79 @@ export default function App() {
     []
   )
 
-  const attachEmbeddingToEpisode = useCallback(
-    (episode: EpisodicMemory) => {
-      if (!getAvailableEmbeddingProvider(settings)) return
-      void embedText(buildEpisodeEmbeddingText(episode), settings, 'document').then((res) => {
-        if (!res) return
-        setBrain((prev) => ({
-          ...prev,
-          episodes: prev.episodes.map((ep) =>
-            ep.id === episode.id
-              ? { ...ep, embedding: res.vector, embeddingModel: res.model }
-              : ep
-          ),
-        }))
-      })
-    },
-    [settings]
-  )
-
-  const syncCloudDiary = useCallback(
-    async (manual = false): Promise<{ addedCount: number; latestCreatedAt: number }> => {
-      if (syncingCloudRef.current) return { addedCount: 0, latestCreatedAt: 0 }
-      syncingCloudRef.current = true
-      setIsSyncingCloud(true)
-      if (manual) setCloudSyncNotice('正在連線 GitHub 同步雲端自主日記…')
-
-      try {
-        const cloudEntries = await fetchCloudDiary()
-        const fresh = filterNewCloudEntries(cloudEntries, brainRef.current.readingLogs)
-        const latestCreatedAt = cloudEntries.reduce(
-          (max, entry) => Math.max(max, entry.createdAt || 0),
-          0
-        )
-
-        if (fresh.length === 0) {
-          if (manual) {
-            setCloudSyncNotice(
-              cloudEntries.length === 0
-                ? '雲端日記目前還是空的（尚未執行 GitHub Actions 排程）。'
-                : '已與雲端同步完成，目前沒有新的日記。'
-            )
-          }
-          return { addedCount: 0, latestCreatedAt }
-        }
-
-        const newEpisodes = fresh
-          .filter((entry) => entry.passedImmune)
-          .map((entry) => buildEpisodeFromReading(entry))
-
-        const graphLinks = fresh
-          .filter((entry) => entry.passedImmune)
-          .map((entry) => ({
-            source: 'aibo',
-            target: entry.title.replace(/[《》「」]/g, '').slice(0, 18),
-            relation: entry.kind === 'anime' ? '雲端追番' : '雲端讀過',
-            category: '外部知識' as const,
-            tier: 'archival' as const,
-          }))
-
-        const newest = fresh[fresh.length - 1]
-        setBrain((prev) => ({
-          ...prev,
-          readingLogs: [...prev.readingLogs, ...fresh],
-          episodes: newEpisodes.length > 0 ? [...prev.episodes, ...newEpisodes] : prev.episodes,
-          graph:
-            graphLinks.length > 0
-              ? upsertEntityLinks(prev.graph, graphLinks, `雲端自主日記同步：${newest.title}`)
-              : prev.graph,
-        }))
-
-        for (const ep of newEpisodes) {
-          attachEmbeddingToEpisode(ep)
-        }
-
-        const msg = `已同步 ${fresh.length} 篇雲端自主日記（最新：${newest.title}）`
-        setCloudSyncNotice(msg)
-        pushMindLog('evolution', 'CLOUD-LIFE', msg)
-        if (!manual) {
-          setActiveExpression('3clever')
-          setCaption(`你不在時我去看了「${newest.title.slice(0, 16)}」，已收進書架囉！`)
-        }
-        return { addedCount: fresh.length, latestCreatedAt }
-      } catch {
-        if (manual) {
-          setCloudSyncNotice('暫時無法連線至雲端日記，請稍後再試。')
-        }
-        return { addedCount: 0, latestCreatedAt: 0 }
-      } finally {
-        syncingCloudRef.current = false
-        setIsSyncingCloud(false)
-      }
-    },
-    [attachEmbeddingToEpisode, pushMindLog]
-  )
-
-  // Startup: 1) One-way sync GitHub Actions cloud diary; 2) Offline Life Catch-up if away >= 3h
-  useEffect(() => {
-    if (!hydrated || startupAutoRanRef.current) return
-    startupAutoRanRef.current = true
-
-    void (async () => {
-      const { addedCount, latestCreatedAt } = await syncCloudDiary(false)
-
-      const THREE_HOURS_MS = 3 * 60 * 60 * 1000
-      const prevActive = initialLastActiveRef.current
-      const offlineMs = prevActive ? Date.now() - prevActive : 0
-      const hasRecentCloudEntry =
-        addedCount > 0 && Date.now() - latestCreatedAt < THREE_HOURS_MS
-      const hasRecentLocalReading = brainRef.current.readingLogs.some(
-        (r) => Date.now() - r.createdAt < THREE_HOURS_MS
-      )
-
-      if (
-        settings.autonomousPulse &&
-        offlineMs >= THREE_HOURS_MS &&
-        !hasRecentCloudEntry &&
-        !hasRecentLocalReading
-      ) {
-        const hoursAway = Math.max(3, Math.round(offlineMs / (60 * 60 * 1000)))
-        pushMindLog(
-          'thought',
-          'CATCH-UP',
-          `偵測到離線約 ${hoursAway} 小時，補完一次獨處自主漫遊…`
-        )
-        const res = await runAutonomousReading({
-          settings,
-          genome: brainRef.current.genome,
-          identity: brainRef.current.identity,
-          metabolism: brainRef.current.metabolism,
-          recentLogs: brainRef.current.readingLogs,
-          preferredKind: 'auto',
-        })
-        if (res.ok && res.log) {
-          const createdLog = res.log
-          const compressedEpisode = createdLog.passedImmune
-            ? buildEpisodeFromReading(createdLog)
-            : undefined
-          setBrain((prev) => ({
-            ...prev,
-            readingLogs: [...prev.readingLogs, createdLog],
-            beliefs: res.newBelief ? [...prev.beliefs, res.newBelief] : prev.beliefs,
-            episodes: compressedEpisode ? [...prev.episodes, compressedEpisode] : prev.episodes,
-            graph:
-              res.graphLinks.length > 0
-                ? upsertEntityLinks(
-                    prev.graph,
-                    res.graphLinks,
-                    `離線補完閱讀：${createdLog.title}`
-                  )
-                : prev.graph,
-          }))
-          if (compressedEpisode) {
-            attachEmbeddingToEpisode(compressedEpisode)
-          }
-          setActiveExpression(createdLog.passedImmune ? '3clever' : '1desk')
-          setCaption(`歡迎回來！剛才自己逛了「${createdLog.title.slice(0, 16)}」，想跟你分享！`)
-          pushMindLog(
-            'evolution',
-            'CATCH-UP',
-            `離線補完完成：[${READING_KIND_META[createdLog.kind].short}] ${createdLog.title}`
-          )
-        }
-      }
-    })()
-  }, [attachEmbeddingToEpisode, hydrated, pushMindLog, settings, syncCloudDiary])
-
-  // Idle Autonomous Pulse: 50% real autonomous reading + proactive share, 50% gentle whisper
-  useEffect(() => {
-    if (!hydrated || !settings.autonomousPulse) return
-    const interval = window.setInterval(() => {
-      const idleMs = Date.now() - lastInteractionRef.current
-      if (
-        idleMs < brainRef.current.genome.autonomousPulseIntervalMs ||
-        isStreaming ||
-        isSparringStreaming ||
-        isReadingWeb ||
-        pulseBusyRef.current
-      ) {
-        return
-      }
-      if (Math.random() > brainRef.current.genome.proactiveActionChance) return
-
-      lastInteractionRef.current = Date.now()
-      pulseBusyRef.current = true
-
-      if (Math.random() < 0.5) {
-        pushMindLog('thought', 'PULSE-READ', '閒置自主脈動：自己去逛新聞、書單或新番…')
-        void runAutonomousReading({
-          settings,
-          genome: brainRef.current.genome,
-          identity: brainRef.current.identity,
-          metabolism: brainRef.current.metabolism,
-          recentLogs: brainRef.current.readingLogs,
-          preferredKind: 'auto',
-        })
-          .then((res) => {
-            if (!res.ok || !res.log) return
-            const createdLog: ReadingLog = { ...res.log, sharedWithFriend: true }
-            const compressedEpisode = createdLog.passedImmune
-              ? buildEpisodeFromReading(createdLog)
-              : undefined
-            setCaption(createdLog.shareOpener)
-            setActiveExpression(createdLog.passedImmune ? '4OAO' : '3clever')
-            pushMindLog(
-              'evolution',
-              'PULSE-READ',
-              `閒置自主漫遊完成：[${READING_KIND_META[createdLog.kind].short}] ${createdLog.title}`
-            )
-            setBrain((prev) => ({
-              ...prev,
-              metabolism: recoverMetabolism(prev.metabolism),
-              readingLogs: [...prev.readingLogs, createdLog],
-              beliefs: res.newBelief ? [...prev.beliefs, res.newBelief] : prev.beliefs,
-              episodes: compressedEpisode ? [...prev.episodes, compressedEpisode] : prev.episodes,
-              graph:
-                res.graphLinks.length > 0
-                  ? upsertEntityLinks(
-                      prev.graph,
-                      res.graphLinks,
-                      `閒置自主閱讀：${createdLog.title}`
-                    )
-                  : prev.graph,
-              messages: [
-                ...prev.messages,
-                {
-                  id: createId('msg'),
-                  role: 'assistant',
-                  content: createdLog.shareOpener,
-                  thought: `剛剛自己跑去看了「${createdLog.title}」：${createdLog.reflection}`,
-                  createdAt: Date.now(),
-                  isProactive: true,
-                },
-              ],
-            }))
-            if (compressedEpisode) {
-              attachEmbeddingToEpisode(compressedEpisode)
-            }
-          })
-          .finally(() => {
-            pulseBusyRef.current = false
-          })
-        return
-      }
-
-      const recentProactiveLines = brainRef.current.messages
-        .filter((m) => m.role === 'assistant' && m.isProactive)
-        .slice(-4)
-        .map((m) => m.content)
-
-      void generateProactiveWhisper({
-        settings,
-        genome: brainRef.current.genome,
-        graph: brainRef.current.graph,
-        workingThoughts: brainRef.current.workingThoughts,
-        recentProactiveLines,
-      })
-        .then((whisper) => {
-          if (!whisper) return
-          setCaption(whisper)
-          setActiveExpression('3clever')
-          pushMindLog('thought', 'PULSE', `閒置自主脈動：${whisper}`)
-          setBrain((prev) => ({
-            ...prev,
-            metabolism: recoverMetabolism(prev.metabolism),
-            messages: [
-              ...prev.messages,
-              {
-                id: createId('msg'),
-                role: 'assistant',
-                content: whisper,
-                createdAt: Date.now(),
-                isProactive: true,
-              },
-            ],
-          }))
-        })
-        .finally(() => {
-          pulseBusyRef.current = false
-        })
-    }, 60_000)
-    return () => window.clearInterval(interval)
-  }, [
+  const {
+    isBackfillingVectors,
+    vectorNotice,
     attachEmbeddingToEpisode,
-    hydrated,
-    isReadingWeb,
-    isSparringStreaming,
-    isStreaming,
-    pushMindLog,
+    handleBackfillVectors,
+  } = useVectorBackfill({
     settings,
-  ])
+    brainRef,
+    setBrain,
+    pushMindLog,
+  })
+
+  const {
+    gomokuStats,
+    chessStats,
+    handleGomokuFinished,
+    handleChessFinished,
+    handleDiscussGame,
+  } = useGameMemories({
+    brainRef,
+    setBrain,
+    setMode,
+    setActiveExpression,
+    setCaption,
+    attachEmbeddingToEpisode,
+    pushMindLog,
+  })
+
+  const {
+    isSparringStreaming,
+    isThinkingSolo,
+    soloError,
+    isReadingWeb,
+    readingError,
+    isReflectingSolo,
+    stopSparring,
+    handleRunSoloTopic,
+    handleRunAutonomousReading,
+    handleDiscussReading,
+    handleSendSparring,
+    handleRunSoloReflection,
+  } = useCultivationActions({
+    settings,
+    isStreaming,
+    brainRef,
+    setBrain,
+    setMode,
+    setActiveExpression,
+    setCaption,
+    attachEmbeddingToEpisode,
+    pushMindLog,
+  })
+
+  const { isSyncingCloud, cloudSyncNotice, syncCloudDiary } = useCloudLife({
+    hydrated,
+    settings,
+    isStreaming,
+    isSparringStreaming,
+    isReadingWeb,
+    brainRef,
+    initialLastActiveRef,
+    lastInteractionRef,
+    setBrain,
+    setActiveExpression,
+    setCaption,
+    attachEmbeddingToEpisode,
+    pushMindLog,
+  })
 
   const stopGeneration = useCallback(() => {
     abortRef.current?.abort()
     abortRef.current = null
     setIsStreaming(false)
-  }, [])
-
-  const stopSparring = useCallback(() => {
-    sparAbortRef.current?.abort()
-    sparAbortRef.current = null
-    setIsSparringStreaming(false)
   }, [])
 
   const runAssistantTurn = useCallback(
@@ -806,316 +540,6 @@ export default function App() {
     void runAssistantTurn(base.slice(-16), assistantId, lastUser.content)
   }, [isStreaming, runAssistantTurn, settings])
 
-  // Cultivation Mode: Solo Independent Thinking
-  const handleRunSoloTopic = async (topic: string, useWiki: boolean) => {
-    if (isThinkingSolo) return
-    setIsThinkingSolo(true)
-    setSoloError(null)
-    setActiveExpression('3clever')
-    setCaption(`正在獨立思辨「${topic.slice(0, 18)}」…`)
-    pushMindLog('thought', 'CULTIVATE', `啟動自主思辨練習：「${topic}」`)
-
-    const res = await runSoloCultivation({
-      settings,
-      genome: brainRef.current.genome,
-      identity: brainRef.current.identity,
-      existingBeliefs: brainRef.current.beliefs,
-      topic,
-      useWiki,
-    })
-
-    if (res.ok && res.belief) {
-      const createdBelief = res.belief
-      const beliefEp = buildEpisodeFromBelief(createdBelief)
-      setActiveExpression('6i gi a ri')
-      setCaption(`想通了一個新觀點：「${createdBelief.topic.slice(0, 18)}」`)
-      pushMindLog('evolution', 'SELF_BELIEF', `自主思辨完成：「${createdBelief.topic}」→ ${createdBelief.stance}`)
-      setBrain((prev) => ({
-        ...prev,
-        beliefs: [...prev.beliefs, createdBelief],
-        episodes: [...prev.episodes, beliefEp],
-        graph:
-          res.graphLinks.length > 0
-            ? upsertEntityLinks(prev.graph, res.graphLinks, `自主思辨：${createdBelief.topic}`)
-            : prev.graph,
-        identity: {
-          ...prev.identity,
-          antiSycophancyScore: Math.min(100, prev.identity.antiSycophancyScore + 4),
-          traits:
-            res.newTrait && !prev.identity.traits.includes(res.newTrait)
-              ? [...prev.identity.traits.slice(-7), res.newTrait]
-              : prev.identity.traits,
-          curiosities:
-            res.newCuriosity && !prev.identity.curiosities.includes(res.newCuriosity)
-              ? [...prev.identity.curiosities.slice(-6), res.newCuriosity]
-              : prev.identity.curiosities,
-        },
-      }))
-      attachEmbeddingToEpisode(beliefEp)
-    } else {
-      setActiveExpression('5QAQ')
-      setSoloError(res.error ?? '思辨未能完成，請稍後再試。')
-    }
-
-    setIsThinkingSolo(false)
-  }
-
-  // Cultivation Mode: Autonomous Reading Room (news / books / novels / anime & manga)
-  const handleRunAutonomousReading = async (opts: ReadingRequestOptions) => {
-    if (isReadingWeb) return
-    setIsReadingWeb(true)
-    setReadingError(null)
-    setActiveExpression('1desk')
-    setCaption(
-      opts.mangaImages && opts.mangaImages.length > 0
-        ? `正在仔細看這 ${opts.mangaImages.length} 頁漫畫分鏡與表情…`
-        : opts.mediaFormat === 'subtitle_ep'
-        ? `正在逐集細讀《${opts.customTitle || '動漫'}》${opts.episodeLabel || ''}的對白…`
-        : opts.customExcerpt
-        ? '正在細讀你分享給我的這段文字…'
-        : opts.preferredKind === 'auto'
-        ? '正在自己決定要看今日新聞、找書、翻小說還是逛動漫…'
-        : `正在尋找${READING_KIND_META[opts.preferredKind].label}並寫下心得…`
-    )
-    pushMindLog(
-      'tool',
-      'READING',
-      opts.mangaImages && opts.mangaImages.length > 0
-        ? `啟動多頁漫畫視覺共讀：《${opts.customTitle || '漫畫'}》（${opts.mangaImages.length} 頁）`
-        : opts.mediaFormat === 'subtitle_ep'
-        ? `啟動動漫字幕逐集追番：《${opts.customTitle || '動漫'}》${opts.episodeLabel || ''}`
-        : opts.customExcerpt
-        ? `開始共讀朋友分享的段落：${opts.customTitle || '貼文共讀'}`
-        : `啟動閱讀漫遊（模式：${opts.preferredKind}${opts.customQuery ? `，關鍵字：${opts.customQuery}` : ''}）`
-    )
-
-    const res = await runAutonomousReading({
-      settings,
-      genome: brainRef.current.genome,
-      identity: brainRef.current.identity,
-      metabolism: brainRef.current.metabolism,
-      recentLogs: brainRef.current.readingLogs,
-      preferredKind: opts.preferredKind,
-      customQuery: opts.customQuery,
-      customTitle: opts.customTitle,
-      customExcerpt: opts.customExcerpt,
-      episodeLabel: opts.episodeLabel,
-      mediaFormat: opts.mediaFormat,
-      mangaImages: opts.mangaImages,
-    })
-
-    if (res.ok && res.log) {
-      const createdLog = res.log
-      const compressedEpisode = createdLog.passedImmune
-        ? buildEpisodeFromReading(createdLog)
-        : undefined
-      setActiveExpression(createdLog.passedImmune ? '4OAO' : '5QAQ')
-      setCaption(`看完${READING_KIND_META[createdLog.kind].short}「${createdLog.title.slice(0, 18)}」，寫好了心得！`)
-      pushMindLog(
-        'evolution',
-        'READ_LOG',
-        `[${READING_KIND_META[createdLog.kind].label}] ${createdLog.title}\n理由：${createdLog.decisionReason}\n心得：${createdLog.reflection}`
-      )
-      if (compressedEpisode) {
-        pushMindLog('memory', 'MEM-DSL', `壓縮封存書架記憶：${compressedEpisode.dsl}`)
-      }
-      setBrain((prev) => ({
-        ...prev,
-        readingLogs: [...prev.readingLogs, createdLog],
-        beliefs: res.newBelief ? [...prev.beliefs, res.newBelief] : prev.beliefs,
-        episodes: compressedEpisode ? [...prev.episodes, compressedEpisode] : prev.episodes,
-        graph:
-          res.graphLinks.length > 0
-            ? upsertEntityLinks(
-                prev.graph,
-                res.graphLinks,
-                `閱讀${READING_KIND_META[createdLog.kind].short}：${createdLog.title}`
-              )
-            : prev.graph,
-        identity: {
-          ...prev.identity,
-          antiSycophancyScore: createdLog.passedImmune
-            ? Math.min(100, prev.identity.antiSycophancyScore + 2)
-            : prev.identity.antiSycophancyScore,
-          curiosities:
-            res.newCuriosity && !prev.identity.curiosities.includes(res.newCuriosity)
-              ? [...prev.identity.curiosities.slice(-6), res.newCuriosity]
-              : prev.identity.curiosities,
-        },
-      }))
-      if (compressedEpisode) {
-        attachEmbeddingToEpisode(compressedEpisode)
-      }
-    } else {
-      setActiveExpression('5QAQ')
-      setReadingError(res.error ?? '這次閱讀沒能順利完成，請稍後再試。')
-    }
-
-    setIsReadingWeb(false)
-  }
-
-  // Bridge: Bring an autonomous reading reflection into Friendship Mode as a natural conversation opener
-  const handleDiscussReading = (log: ReadingLog) => {
-    setBrain((prev) => ({
-      ...prev,
-      readingLogs: prev.readingLogs.map((r) =>
-        r.id === log.id ? { ...r, sharedWithFriend: true } : r
-      ),
-      messages: [
-        ...prev.messages,
-        {
-          id: createId('msg'),
-          role: 'assistant',
-          content: log.shareOpener,
-          thought: `剛讀完「${log.title}」的個人心得：${log.reflection}`,
-          createdAt: Date.now(),
-          isProactive: true,
-        },
-      ],
-    }))
-    setMode('friendship')
-    setActiveExpression('3clever')
-    setCaption(`來聊聊我剛看的「${log.title.slice(0, 16)}」吧！`)
-    pushMindLog('thought', 'SHARE_READ', `把閱讀心得《${log.title}》帶回交友模式展開話題。`)
-  }
-
-  // Cultivation Mode: Sparring Debate Thread
-  const handleSendSparring = useCallback(
-    async (text: string) => {
-      if (isSparringStreaming) return
-      sparAbortRef.current?.abort()
-      const controller = new AbortController()
-      sparAbortRef.current = controller
-      setIsSparringStreaming(true)
-      setActiveExpression('6i gi a ri')
-
-      const now = Date.now()
-      const userMsg: ChatMessage = { id: createId('su'), role: 'user', content: text, createdAt: now }
-      const assistantId = createId('sa')
-      const placeholder: ChatMessage = {
-        id: assistantId,
-        role: 'assistant',
-        content: '',
-        createdAt: now + 1,
-        provider: settings.activeProvider,
-        model: getActiveModelId(settings),
-      }
-
-      const history = [...brainRef.current.sparringMessages.slice(-12), userMsg]
-      setBrain((prev) => ({
-        ...prev,
-        sparringMessages: [...prev.sparringMessages, userMsg, placeholder],
-      }))
-
-      let acc = ''
-      try {
-        const res = await streamChatResponse({
-          settings,
-          messages: history,
-          signal: controller.signal,
-          systemPromptOverride: buildSparringSystemPrompt(
-            brainRef.current.genome,
-            brainRef.current.identity,
-            brainRef.current.beliefs,
-            extractLikedVoiceSamples(
-              brainRef.current.messages,
-              brainRef.current.sparringMessages,
-              3
-            )
-          ),
-          onChunk: (d) => {
-            acc += d
-            const { speech } = splitThoughtAndSpeech(acc)
-            setBrain((prev) => ({
-              ...prev,
-              sparringMessages: prev.sparringMessages.map((m) =>
-                m.id === assistantId ? { ...m, content: speech } : m
-              ),
-            }))
-          },
-        })
-        const { speech } = splitThoughtAndSpeech(acc)
-        setBrain((prev) => ({
-          ...prev,
-          sparringMessages: prev.sparringMessages.map((m) =>
-            m.id === assistantId
-              ? { ...m, content: speech || '（未產生文字回覆）', isDemo: res.isDemo }
-              : m
-          ),
-        }))
-        pushMindLog('thought', 'SPARRING', `完成一輪獨立思考對練，守住自身論點檢驗。`)
-      } catch (err) {
-        if (err instanceof Error && err.name === 'AbortError') return
-        const msg = err instanceof Error ? err.message : '對練連線失敗'
-        setBrain((prev) => ({
-          ...prev,
-          sparringMessages: prev.sparringMessages.map((m) =>
-            m.id === assistantId ? { ...m, content: msg, isError: true } : m
-          ),
-        }))
-      } finally {
-        if (sparAbortRef.current === controller) sparAbortRef.current = null
-        setIsSparringStreaming(false)
-      }
-    },
-    [isSparringStreaming, pushMindLog, settings]
-  )
-
-  // Bridge: Solo Reflection after Friendship Chat
-  const handleRunSoloReflection = async () => {
-    if (isReflectingSolo || isStreaming) return
-    setIsReflectingSolo(true)
-    setActiveExpression('1desk')
-    setCaption('正在獨處沉澱剛剛聊過的事…')
-
-    const res = await runSoloReflection({
-      settings,
-      genome: brainRef.current.genome,
-      identity: brainRef.current.identity,
-      recentMessages: brainRef.current.messages,
-    })
-
-    if (res.ok && res.record) {
-      const rec = res.record
-      setActiveExpression(rec.wasSycophantic ? '5QAQ' : '3clever')
-      setCaption(rec.speechCritique || rec.sycophancyCheck)
-      pushMindLog(
-        'evolution',
-        'SOLO_REFLECT',
-        `${rec.summary}\n反討好檢視：${rec.sycophancyCheck}${
-          rec.speechCritique ? `\n口語去模板自檢：${rec.speechCritique}` : ''
-        }`
-      )
-      if (res.newSpeechHabit) {
-        pushMindLog('evolution', 'VOICE_LEARN', `記下新說話習慣：${res.newSpeechHabit}`)
-      }
-      setBrain((prev) => {
-        const currentHabits = prev.identity.speechHabits ?? []
-        const nextHabits =
-          res.newSpeechHabit && !currentHabits.includes(res.newSpeechHabit)
-            ? [...currentHabits.slice(-7), res.newSpeechHabit]
-            : currentHabits
-        return {
-          ...prev,
-          workingThoughts: rec.summary,
-          beliefs: res.newBelief ? [...prev.beliefs, res.newBelief] : prev.beliefs,
-          identity: {
-            ...prev.identity,
-            speechHabits: nextHabits,
-            antiSycophancyScore: Math.max(
-              0,
-              Math.min(100, prev.identity.antiSycophancyScore + res.scoreDelta)
-            ),
-            lastSoloReflection: rec,
-          },
-        }
-      })
-    } else {
-      setCaption(res.error ?? '暫時無法進行獨處沉澱。')
-    }
-    setIsReflectingSolo(false)
-  }
-
   const handleTapCompanion = () => {
     lastInteractionRef.current = Date.now()
     const recentBelief = brain.beliefs[brain.beliefs.length - 1]
@@ -1234,57 +658,6 @@ export default function App() {
     pushMindLog('thought', 'RESTORE', '已從 JSON 快照還原完整大腦狀態。')
   }
 
-  const handleBackfillVectors = async () => {
-    if (isBackfillingVectors) return
-    if (!getAvailableEmbeddingProvider(settings)) {
-      setVectorNotice('請先在設定中填入 Gemini 或 OpenAI API Key（非體驗模式）。')
-      return
-    }
-    const pending = brainRef.current.episodes.filter(
-      (ep) => !ep.embedding || ep.embedding.length === 0
-    )
-    if (pending.length === 0) {
-      setVectorNotice('所有記憶都已經完成 256 維向量化！')
-      return
-    }
-
-    setIsBackfillingVectors(true)
-    setVectorNotice(`正在補算 ${Math.min(40, pending.length)} 條記憶的 256 維向量…`)
-    let done = 0
-    let lastErr = ''
-    for (const ep of pending.slice(0, 40)) {
-      const { result, error } = await embedTextDetailed(
-        buildEpisodeEmbeddingText(ep),
-        settings,
-        'document',
-        9000
-      )
-      if (!result) {
-        if (error) lastErr = error
-        continue
-      }
-      done++
-      setBrain((prev) => ({
-        ...prev,
-        episodes: prev.episodes.map((item) =>
-          item.id === ep.id
-            ? { ...item, embedding: result.vector, embeddingModel: result.model }
-            : item
-        ),
-      }))
-    }
-    if (done > 0) {
-      const msg = `已完成 ${done} 條記憶的 256 維向量化！${lastErr ? `（另有部分失敗：${lastErr}）` : ''}`
-      setVectorNotice(msg)
-      pushMindLog('memory', 'VEC-RAG', msg)
-    } else {
-      const msg = `向量化失敗：${lastErr || '請檢查 API Key 或網路連線'}`
-      setVectorNotice(msg)
-      pushMindLog('error', 'VEC-RAG', msg)
-    }
-    setIsBackfillingVectors(false)
-  }
-
   const handleClearAll = () => {
     stopGeneration()
     stopSparring()
@@ -1294,157 +667,6 @@ export default function App() {
     setDailyUsage(resetDailyUsage())
     setCaption('記憶與自我檔案已重置，我們重新開始互相認識吧。')
   }
-
-  const handleGomokuFinished = useCallback(
-    (summary: GomokuGameSummary) => {
-      setGomokuStats((prev) => {
-        const next: GomokuStats = {
-          userWins: prev.userWins + (summary.outcome === 'user_win' ? 1 : 0),
-          aiboWins: prev.aiboWins + (summary.outcome === 'aibo_win' ? 1 : 0),
-          draws: prev.draws + (summary.outcome === 'draw' ? 1 : 0),
-        }
-        try {
-          localStorage.setItem('aibo_web_gomoku_stats_v1', JSON.stringify(next))
-        } catch {
-          // Ignore storage error
-        }
-        return next
-      })
-
-      const now = Date.now()
-      const owner = brainRef.current.genome.ownerName
-      const outcomeLabel =
-        summary.outcome === 'user_win'
-          ? `${owner}贏了`
-          : summary.outcome === 'aibo_win'
-          ? 'Aibo贏了'
-          : '雙方和局'
-      const body = `${owner}與Aibo下五子棋(${summary.difficulty})共${summary.moveCount}手>${outcomeLabel}`
-      const ep: EpisodicMemory = {
-        id: createId('ep'),
-        kind: 'chat',
-        dsl: encodeFallbackDsl({
-          kind: 'chat',
-          subject: '五子棋對弈',
-          body,
-          timestamp: now,
-        }),
-        keywords: extractMemoryKeywords(`五子棋 對弈 ${outcomeLabel} ${owner}`, ['五子棋']),
-        gloss: `五子棋對弈（${summary.moveCount} 手）：${outcomeLabel}`,
-        sourceChars: body.length + 24,
-        salience: 7,
-        createdAt: now,
-      }
-
-      setBrain((prev) => ({
-        ...prev,
-        episodes: [...prev.episodes, ep],
-        graph: upsertEntityLinks(
-          prev.graph,
-          [
-            {
-              source: 'user',
-              target: '五子棋',
-              relation: '一起下過',
-              category: '日常生活',
-              tier: 'archival',
-            },
-          ],
-          `下完一盤五子棋（${summary.moveCount} 手，${outcomeLabel}）`
-        ),
-      }))
-      attachEmbeddingToEpisode(ep)
-      pushMindLog('memory', 'GOMOKU', `五子棋紀錄已封存：${outcomeLabel}（共 ${summary.moveCount} 手）`)
-    },
-    [attachEmbeddingToEpisode, pushMindLog]
-  )
-
-  const handleChessFinished = useCallback(
-    (summary: ChessGameSummary) => {
-      setChessStats((prev) => {
-        const next: ChessStats = {
-          userWins: prev.userWins + (summary.outcome === 'user_win' ? 1 : 0),
-          aiboWins: prev.aiboWins + (summary.outcome === 'aibo_win' ? 1 : 0),
-          draws: prev.draws + (summary.outcome === 'draw' ? 1 : 0),
-        }
-        try {
-          localStorage.setItem('aibo_web_chess_stats_v1', JSON.stringify(next))
-        } catch {
-          // Ignore storage error
-        }
-        return next
-      })
-
-      const now = Date.now()
-      const owner = brainRef.current.genome.ownerName
-      const outcomeLabel =
-        summary.outcome === 'user_win'
-          ? `${owner}將死獲勝`
-          : summary.outcome === 'aibo_win'
-          ? 'Aibo將死獲勝'
-          : summary.reason
-      const body = `${owner}與Aibo下西洋棋(${summary.difficulty})共${summary.moveCount}步>${outcomeLabel}`
-      const ep: EpisodicMemory = {
-        id: createId('ep'),
-        kind: 'chat',
-        dsl: encodeFallbackDsl({
-          kind: 'chat',
-          subject: '西洋棋對弈',
-          body,
-          timestamp: now,
-        }),
-        keywords: extractMemoryKeywords(`西洋棋 對弈 ${outcomeLabel} ${owner}`, ['西洋棋']),
-        gloss: `西洋棋對弈（${summary.moveCount} 步）：${outcomeLabel}`,
-        sourceChars: body.length + 24,
-        salience: 7,
-        createdAt: now,
-      }
-
-      setBrain((prev) => ({
-        ...prev,
-        episodes: [...prev.episodes, ep],
-        graph: upsertEntityLinks(
-          prev.graph,
-          [
-            {
-              source: 'user',
-              target: '西洋棋',
-              relation: '一起下過',
-              category: '日常生活',
-              tier: 'archival',
-            },
-          ],
-          `下完一盤西洋棋（${summary.moveCount} 步，${outcomeLabel}）`
-        ),
-      }))
-      attachEmbeddingToEpisode(ep)
-      pushMindLog('memory', 'CHESS', `西洋棋紀錄已封存：${outcomeLabel}（共 ${summary.moveCount} 步）`)
-    },
-    [attachEmbeddingToEpisode, pushMindLog]
-  )
-
-  const handleDiscussGomoku = useCallback(
-    (opener: string, summaryThought: string) => {
-      setBrain((prev) => ({
-        ...prev,
-        messages: [
-          ...prev.messages,
-          {
-            id: createId('msg'),
-            role: 'assistant',
-            content: opener,
-            thought: summaryThought,
-            createdAt: Date.now(),
-            isProactive: true,
-          },
-        ],
-      }))
-      setMode('friendship')
-      setActiveExpression('3clever')
-      setCaption('回聊天室復盤剛才那盤棋！')
-    },
-    []
-  )
 
   const neuronCount = brain.graph.nodes.filter((n) => n.type !== 'origin').length
   const stageMeta = ACQUAINTANCE_STAGE_META[brain.identity.acquaintanceStage]
@@ -1572,182 +794,165 @@ export default function App() {
               onSwitchToCultivation={() => setMode('cultivation')}
             />
           ) : mode === 'gomoku' ? (
-            <section className="gomoku-panel thin-scroll" aria-label="Aibo 棋室">
-              <div className="game-room-subbar">
-                <div className="tabs-pill-group" style={{ gridTemplateColumns: '1fr 1fr' }}>
-                  <button
-                    id="tab-game-gomoku"
-                    type="button"
-                    className={`tab-btn ${gameTab === 'gomoku' ? 'active' : ''}`}
-                    onClick={() => setGameTab('gomoku')}
-                  >
-                    <Grid3X3 size={13} />
-                    <span>五子棋 (15×15)</span>
-                  </button>
-                  <button
-                    id="tab-game-chess"
-                    type="button"
-                    className={`tab-btn ${gameTab === 'chess' ? 'active' : ''}`}
-                    onClick={() => setGameTab('chess')}
-                  >
-                    <Crown size={13} />
-                    <span>西洋棋 (8×8)</span>
-                  </button>
-                </div>
-              </div>
-
-              {gameTab === 'gomoku' ? (
-                <GomokuPanel
-                  companionName={brain.genome.companionName}
-                  ownerName={brain.genome.ownerName}
-                  stats={gomokuStats}
-                  onSetExpression={setActiveExpression}
-                  onSetCaption={setCaption}
-                  onGameFinished={handleGomokuFinished}
-                  onDiscussGame={handleDiscussGomoku}
-                />
-              ) : (
-                <ChessPanel
-                  companionName={brain.genome.companionName}
-                  ownerName={brain.genome.ownerName}
-                  stats={chessStats}
-                  onSetExpression={setActiveExpression}
-                  onSetCaption={setCaption}
-                  onGameFinished={handleChessFinished}
-                  onDiscussGame={handleDiscussGomoku}
-                />
-              )}
-            </section>
+            <Suspense fallback={<LazyPanelFallback label="正在準備棋盤…" />}>
+              <GameRoomPanel
+                companionName={brain.genome.companionName}
+                ownerName={brain.genome.ownerName}
+                gameTab={gameTab}
+                gomokuStats={gomokuStats}
+                chessStats={chessStats}
+                onSelectGameTab={setGameTab}
+                onSetExpression={setActiveExpression}
+                onSetCaption={setCaption}
+                onGomokuFinished={handleGomokuFinished}
+                onChessFinished={handleChessFinished}
+                onDiscussGame={handleDiscussGame}
+              />
+            </Suspense>
           ) : (
-            <CultivationPanel
-              companionName={brain.genome.companionName}
-              identity={brain.identity}
-              metabolism={brain.metabolism}
-              beliefs={brain.beliefs}
-              readingLogs={brain.readingLogs}
-              sparringMessages={brain.sparringMessages}
-              isThinkingSolo={isThinkingSolo}
-              soloError={soloError}
-              isReadingWeb={isReadingWeb}
-              readingError={readingError}
-              isSyncingCloud={isSyncingCloud}
-              cloudSyncNotice={cloudSyncNotice}
-              likedVoiceCount={
-                extractLikedVoiceSamples(brain.messages, brain.sparringMessages, 4).length
-              }
-              isSparringStreaming={isSparringStreaming}
-              onRunSoloTopic={handleRunSoloTopic}
-              onDeleteBelief={(id) =>
-                setBrain((prev) => ({
-                  ...prev,
-                  beliefs: prev.beliefs.filter((b) => b.id !== id),
-                }))
-              }
-              onRunAutonomousReading={handleRunAutonomousReading}
-              onSyncCloudDiary={() => void syncCloudDiary(true)}
-              onDeleteReadingLog={(id) =>
-                setBrain((prev) => ({
-                  ...prev,
-                  readingLogs: prev.readingLogs.filter((r) => r.id !== id),
-                }))
-              }
-              onDiscussReading={handleDiscussReading}
-              onSendSparring={handleSendSparring}
-              onStopSparring={stopSparring}
-              onClearSparring={() => setBrain((prev) => ({ ...prev, sparringMessages: [] }))}
-              onRateSparring={handleRateSparring}
-              onAddIdentityTag={handleAddIdentityTag}
-              onRemoveIdentityTag={handleRemoveIdentityTag}
-              onSwitchToFriendship={() => setMode('friendship')}
-            />
+            <Suspense fallback={<LazyPanelFallback label="正在開啟養成空間…" />}>
+              <CultivationPanel
+                companionName={brain.genome.companionName}
+                identity={brain.identity}
+                metabolism={brain.metabolism}
+                beliefs={brain.beliefs}
+                readingLogs={brain.readingLogs}
+                sparringMessages={brain.sparringMessages}
+                isThinkingSolo={isThinkingSolo}
+                soloError={soloError}
+                isReadingWeb={isReadingWeb}
+                readingError={readingError}
+                isSyncingCloud={isSyncingCloud}
+                cloudSyncNotice={cloudSyncNotice}
+                likedVoiceCount={
+                  extractLikedVoiceSamples(brain.messages, brain.sparringMessages, 4).length
+                }
+                isSparringStreaming={isSparringStreaming}
+                onRunSoloTopic={handleRunSoloTopic}
+                onDeleteBelief={(id) =>
+                  setBrain((prev) => ({
+                    ...prev,
+                    beliefs: prev.beliefs.filter((b) => b.id !== id),
+                  }))
+                }
+                onRunAutonomousReading={handleRunAutonomousReading}
+                onSyncCloudDiary={() => void syncCloudDiary(true)}
+                onDeleteReadingLog={(id) =>
+                  setBrain((prev) => ({
+                    ...prev,
+                    readingLogs: prev.readingLogs.filter((r) => r.id !== id),
+                  }))
+                }
+                onDiscussReading={handleDiscussReading}
+                onSendSparring={handleSendSparring}
+                onStopSparring={stopSparring}
+                onClearSparring={() => setBrain((prev) => ({ ...prev, sparringMessages: [] }))}
+                onRateSparring={handleRateSparring}
+                onAddIdentityTag={handleAddIdentityTag}
+                onRemoveIdentityTag={handleRemoveIdentityTag}
+                onSwitchToFriendship={() => setMode('friendship')}
+              />
+            </Suspense>
           )}
         </div>
       </main>
 
-      <MindDrawer
-        isOpen={mindOpen}
-        graph={brain.graph}
-        episodes={brain.episodes}
-        canVectorize={canVectorize}
-        isBackfillingVectors={isBackfillingVectors}
-        vectorNotice={vectorNotice}
-        mindLogs={mindLogs}
-        workingThoughts={brain.workingThoughts}
-        notes={brain.notes}
-        onClose={() => setMindOpen(false)}
-        onAddNeuron={(label: string, relation: string, category: NeuronCategory) =>
-          setBrain((prev) => ({
-            ...prev,
-            graph: upsertEntityLinks(
-              prev.graph,
-              [{ source: 'user', target: label, relation, category, tier: 'core' }],
-              `手動新增節點：${label}`
-            ),
-          }))
-        }
-        onToggleNodeTier={(nodeId: string) =>
-          setBrain((prev) => ({ ...prev, graph: toggleNodeTier(prev.graph, nodeId) }))
-        }
-        onDeleteNode={(nodeId: string) =>
-          setBrain((prev) => ({ ...prev, graph: deleteNodeById(prev.graph, nodeId) }))
-        }
-        onDeleteEpisode={(episodeId: string) =>
-          setBrain((prev) => ({
-            ...prev,
-            episodes: prev.episodes.filter((ep) => ep.id !== episodeId),
-          }))
-        }
-        onBackfillVectors={() => void handleBackfillVectors()}
-        onRunDecay={() => {
-          setBrain((prev) => ({ ...prev, graph: decayMemory(prev.graph) }))
-          pushMindLog('memory', 'DECAY', '已手動執行一次海馬體自然遺忘衰減。')
-        }}
-        onReplaceGraph={(next: HippocampusGraph) =>
-          setBrain((prev) => ({ ...prev, graph: next }))
-        }
-        onDeleteNote={(noteId: string) =>
-          setBrain((prev) => ({ ...prev, notes: prev.notes.filter((n) => n.id !== noteId) }))
-        }
-        onClearMindLogs={() => setMindLogs([])}
-      />
+      {mindOpen && (
+        <Suspense fallback={null}>
+          <MindDrawer
+            isOpen={mindOpen}
+            graph={brain.graph}
+            episodes={brain.episodes}
+            canVectorize={canVectorize}
+            isBackfillingVectors={isBackfillingVectors}
+            vectorNotice={vectorNotice}
+            mindLogs={mindLogs}
+            workingThoughts={brain.workingThoughts}
+            notes={brain.notes}
+            onClose={() => setMindOpen(false)}
+            onAddNeuron={(label: string, relation: string, category: NeuronCategory) =>
+              setBrain((prev) => ({
+                ...prev,
+                graph: upsertEntityLinks(
+                  prev.graph,
+                  [{ source: 'user', target: label, relation, category, tier: 'core' }],
+                  `手動新增節點：${label}`
+                ),
+              }))
+            }
+            onToggleNodeTier={(nodeId: string) =>
+              setBrain((prev) => ({ ...prev, graph: toggleNodeTier(prev.graph, nodeId) }))
+            }
+            onDeleteNode={(nodeId: string) =>
+              setBrain((prev) => ({ ...prev, graph: deleteNodeById(prev.graph, nodeId) }))
+            }
+            onDeleteEpisode={(episodeId: string) =>
+              setBrain((prev) => ({
+                ...prev,
+                episodes: prev.episodes.filter((ep) => ep.id !== episodeId),
+              }))
+            }
+            onBackfillVectors={() => void handleBackfillVectors()}
+            onRunDecay={() => {
+              setBrain((prev) => ({ ...prev, graph: decayMemory(prev.graph) }))
+              pushMindLog('memory', 'DECAY', '已手動執行一次海馬體自然遺忘衰減。')
+            }}
+            onReplaceGraph={(next: HippocampusGraph) =>
+              setBrain((prev) => ({ ...prev, graph: next }))
+            }
+            onDeleteNote={(noteId: string) =>
+              setBrain((prev) => ({ ...prev, notes: prev.notes.filter((n) => n.id !== noteId) }))
+            }
+            onClearMindLogs={() => setMindLogs([])}
+          />
+        </Suspense>
+      )}
 
-      <EvolutionModal
-        isOpen={evolutionOpen}
-        settings={settings}
-        genome={brain.genome}
-        genomeHistory={brain.genomeHistory}
-        graph={brain.graph}
-        workingThoughts={brain.workingThoughts}
-        metabolism={brain.metabolism}
-        messages={brain.messages}
-        sparringMessages={brain.sparringMessages}
-        onClose={() => setEvolutionOpen(false)}
-        onApplyGenome={handleApplyGenome}
-        onRollbackGenome={handleRollbackGenome}
-      />
+      {evolutionOpen && (
+        <Suspense fallback={null}>
+          <EvolutionModal
+            isOpen={evolutionOpen}
+            settings={settings}
+            genome={brain.genome}
+            genomeHistory={brain.genomeHistory}
+            graph={brain.graph}
+            workingThoughts={brain.workingThoughts}
+            metabolism={brain.metabolism}
+            messages={brain.messages}
+            sparringMessages={brain.sparringMessages}
+            onClose={() => setEvolutionOpen(false)}
+            onApplyGenome={handleApplyGenome}
+            onRollbackGenome={handleRollbackGenome}
+          />
+        </Suspense>
+      )}
 
-      <SettingsModal
-        isOpen={settingsOpen}
-        settings={settings}
-        dailyUsage={dailyUsage}
-        onClose={() => setSettingsOpen(false)}
-        onUpdateSettings={setSettings}
-        onResetUsage={() => setDailyUsage(resetDailyUsage())}
-        onExportBackup={() => {
-          const now = new Date()
-          const pad = (n: number) => String(n).padStart(2, '0')
-          const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(
-            now.getHours()
-          )}${pad(now.getMinutes())}`
-          downloadTextFile(
-            `aibo-web-backup-${stamp}.json`,
-            exportFullBackupJson(brain),
-            'application/json'
-          )
-        }}
-        onImportBackup={handleImportBackup}
-        onClearAll={handleClearAll}
-      />
+      {settingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsModal
+            isOpen={settingsOpen}
+            settings={settings}
+            dailyUsage={dailyUsage}
+            onClose={() => setSettingsOpen(false)}
+            onUpdateSettings={setSettings}
+            onResetUsage={() => setDailyUsage(resetDailyUsage())}
+            onExportBackup={() => {
+              const now = new Date()
+              const pad = (n: number) => String(n).padStart(2, '0')
+              const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(
+                now.getHours()
+              )}${pad(now.getMinutes())}`
+              downloadTextFile(
+                `aibo-web-backup-${stamp}.json`,
+                exportFullBackupJson(brain),
+                'application/json'
+              )
+            }}
+            onImportBackup={handleImportBackup}
+            onClearAll={handleClearAll}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }
