@@ -2,7 +2,7 @@ export type ProviderId = 'gemini' | 'openai' | 'claude'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 
-export type AppMode = 'friendship' | 'cultivation'
+export type AppMode = 'friendship' | 'cultivation' | 'gomoku'
 
 export type AcquaintanceStage =
   | 'stranger'

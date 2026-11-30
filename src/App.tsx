@@ -1,8 +1,13 @@
-import { Coffee, Compass, Loader2, Users } from 'lucide-react'
+import { Coffee, Compass, Grid3X3, Loader2, Users } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChatPanel } from './components/ChatPanel'
 import { CultivationPanel, type ReadingRequestOptions } from './components/CultivationPanel'
 import { EvolutionModal } from './components/EvolutionModal'
+import {
+  GomokuPanel,
+  type GomokuGameSummary,
+  type GomokuStats,
+} from './components/GomokuPanel'
 import { Live2DStage } from './components/Live2DStage'
 import { MindDrawer } from './components/MindDrawer'
 import { SettingsModal } from './components/SettingsModal'
@@ -30,6 +35,8 @@ import {
 import {
   buildEpisodeFromBelief,
   buildEpisodeFromReading,
+  encodeFallbackDsl,
+  extractMemoryKeywords,
   recallEpisodicMemories,
 } from './services/memoryCodec'
 import {
@@ -103,6 +110,22 @@ export default function App() {
   const [vectorNotice, setVectorNotice] = useState<string | null>(null)
   const [isSyncingCloud, setIsSyncingCloud] = useState(false)
   const [cloudSyncNotice, setCloudSyncNotice] = useState<string | null>(null)
+  const [gomokuStats, setGomokuStats] = useState<GomokuStats>(() => {
+    try {
+      const raw = localStorage.getItem('aibo_web_gomoku_stats_v1')
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<GomokuStats>
+        return {
+          userWins: Number(parsed.userWins) || 0,
+          aiboWins: Number(parsed.aiboWins) || 0,
+          draws: Number(parsed.draws) || 0,
+        }
+      }
+    } catch {
+      // Ignore parse error
+    }
+    return { userWins: 0, aiboWins: 0, draws: 0 }
+  })
 
   const [mindLogs, setMindLogs] = useState<MindLogEntry[]>(() => [
     {
@@ -1250,6 +1273,93 @@ export default function App() {
     setCaption('記憶與自我檔案已重置，我們重新開始互相認識吧。')
   }
 
+  const handleGomokuFinished = useCallback(
+    (summary: GomokuGameSummary) => {
+      setGomokuStats((prev) => {
+        const next: GomokuStats = {
+          userWins: prev.userWins + (summary.outcome === 'user_win' ? 1 : 0),
+          aiboWins: prev.aiboWins + (summary.outcome === 'aibo_win' ? 1 : 0),
+          draws: prev.draws + (summary.outcome === 'draw' ? 1 : 0),
+        }
+        try {
+          localStorage.setItem('aibo_web_gomoku_stats_v1', JSON.stringify(next))
+        } catch {
+          // Ignore storage error
+        }
+        return next
+      })
+
+      const now = Date.now()
+      const owner = brainRef.current.genome.ownerName
+      const outcomeLabel =
+        summary.outcome === 'user_win'
+          ? `${owner}贏了`
+          : summary.outcome === 'aibo_win'
+          ? 'Aibo贏了'
+          : '雙方和局'
+      const body = `${owner}與Aibo下五子棋(${summary.difficulty})共${summary.moveCount}手>${outcomeLabel}`
+      const ep: EpisodicMemory = {
+        id: createId('ep'),
+        kind: 'chat',
+        dsl: encodeFallbackDsl({
+          kind: 'chat',
+          subject: '五子棋對弈',
+          body,
+          timestamp: now,
+        }),
+        keywords: extractMemoryKeywords(`五子棋 對弈 ${outcomeLabel} ${owner}`, ['五子棋']),
+        gloss: `五子棋對弈（${summary.moveCount} 手）：${outcomeLabel}`,
+        sourceChars: body.length + 24,
+        salience: 7,
+        createdAt: now,
+      }
+
+      setBrain((prev) => ({
+        ...prev,
+        episodes: [...prev.episodes, ep],
+        graph: upsertEntityLinks(
+          prev.graph,
+          [
+            {
+              source: 'user',
+              target: '五子棋',
+              relation: '一起下過',
+              category: '日常生活',
+              tier: 'archival',
+            },
+          ],
+          `下完一盤五子棋（${summary.moveCount} 手，${outcomeLabel}）`
+        ),
+      }))
+      attachEmbeddingToEpisode(ep)
+      pushMindLog('memory', 'GOMOKU', `五子棋紀錄已封存：${outcomeLabel}（共 ${summary.moveCount} 手）`)
+    },
+    [attachEmbeddingToEpisode, pushMindLog]
+  )
+
+  const handleDiscussGomoku = useCallback(
+    (opener: string, summaryThought: string) => {
+      setBrain((prev) => ({
+        ...prev,
+        messages: [
+          ...prev.messages,
+          {
+            id: createId('msg'),
+            role: 'assistant',
+            content: opener,
+            thought: summaryThought,
+            createdAt: Date.now(),
+            isProactive: true,
+          },
+        ],
+      }))
+      setMode('friendship')
+      setActiveExpression('3clever')
+      setCaption('回聊天室復盤剛才那盤五子棋！')
+    },
+    []
+  )
+
   const neuronCount = brain.graph.nodes.filter((n) => n.type !== 'origin').length
   const stageMeta = ACQUAINTANCE_STAGE_META[brain.identity.acquaintanceStage]
   const canVectorize = Boolean(getAvailableEmbeddingProvider(settings))
@@ -1288,9 +1398,9 @@ export default function App() {
         />
 
         <div className="right-workspace">
-          {/* Dual Mode Switcher + Solo Reflection Bridge */}
+          {/* Mode Switcher + Solo Reflection Bridge */}
           <div className="mode-bar">
-            <div className="mode-segmented" role="tablist" aria-label="切換交友與養成模式">
+            <div className="mode-segmented" role="tablist" aria-label="切換交友、養成與五子棋模式">
               <button
                 id="btn-mode-friendship"
                 type="button"
@@ -1319,6 +1429,23 @@ export default function App() {
                     ? `${brain.readingLogs.length} 筆記`
                     : `${brain.beliefs.length} 觀點`}
                 </span>
+              </button>
+
+              <button
+                id="btn-mode-gomoku"
+                type="button"
+                role="tab"
+                aria-selected={mode === 'gomoku'}
+                className={`mode-pill ${mode === 'gomoku' ? 'active' : ''}`}
+                onClick={() => setMode('gomoku')}
+              >
+                <Grid3X3 size={13} />
+                <span>五子棋</span>
+                {gomokuStats.userWins + gomokuStats.aiboWins > 0 && (
+                  <span className="mode-badge">
+                    {gomokuStats.userWins}:{gomokuStats.aiboWins}
+                  </span>
+                )}
               </button>
             </div>
 
@@ -1359,6 +1486,16 @@ export default function App() {
               onOpenSettings={() => setSettingsOpen(true)}
               onOpenMind={() => setMindOpen(true)}
               onSwitchToCultivation={() => setMode('cultivation')}
+            />
+          ) : mode === 'gomoku' ? (
+            <GomokuPanel
+              companionName={brain.genome.companionName}
+              ownerName={brain.genome.ownerName}
+              stats={gomokuStats}
+              onSetExpression={setActiveExpression}
+              onSetCaption={setCaption}
+              onGameFinished={handleGomokuFinished}
+              onDiscussGame={handleDiscussGomoku}
             />
           ) : (
             <CultivationPanel

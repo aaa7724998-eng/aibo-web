@@ -737,4 +737,41 @@ Dialogue: 0,0:00:10.00,0:00:13.00,Default,,0,0,0,,{\\an8}我們再去看看半�
     expect(res.log?.kind).toBe('social')
     expect(res.log?.passedImmune).toBe(true)
   })
+
+  it('detects Gomoku 5-in-a-row wins and plays winning or blocking tactical moves accurately', async () => {
+    const { checkWinner, chooseGomokuMove, createEmptyBoard } = await import('./gomokuEngine')
+
+    // 1. Diagonal 5-in-a-row detection
+    const b1 = createEmptyBoard()
+    for (let i = 0; i < 5; i++) b1[3 + i][3 + i] = 1
+    const win = checkWinner(b1, 5, 5)
+    expect(win?.winner).toBe(1)
+    expect(win?.line).toHaveLength(5)
+
+    // 2. AI takes immediate winning 5-in-a-row
+    const b2 = createEmptyBoard()
+    b2[7][4] = 2
+    b2[7][5] = 2
+    b2[7][6] = 2
+    b2[7][7] = 2
+    b2[6][4] = 1
+    b2[6][5] = 1
+    const winChoice = chooseGomokuMove(b2, 2, 'standard')
+    expect(winChoice).not.toBeNull()
+    expect(winChoice?.row).toBe(7)
+    expect([3, 8]).toContain(winChoice?.col)
+    expect(winChoice?.tactic).toBe('win')
+
+    // 3. AI immediately blocks opponent's 4-in-a-row threat
+    const b3 = createEmptyBoard()
+    b3[8][5] = 1
+    b3[8][6] = 1
+    b3[8][7] = 1
+    b3[8][8] = 1
+    b3[8][4] = 2 // blocked on left, must block right at (8, 9)!
+    const blockChoice = chooseGomokuMove(b3, 2, 'master')
+    expect(blockChoice?.row).toBe(8)
+    expect(blockChoice?.col).toBe(9)
+    expect(blockChoice?.tactic).toBe('block_four')
+  })
 })

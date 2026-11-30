@@ -1609,3 +1609,291 @@
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* ============================================================================
+   Gomoku (五子棋) Warm Wood Atelier Board
+   ============================================================================ */
+
+.gomoku-panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px 24px;
+}
+
+.gomoku-container {
+  width: 100%;
+  max-width: 540px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gomoku-header-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+}
+
+.gomoku-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gomoku-score-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border-hairline);
+}
+
+.gomoku-score-pill strong {
+  color: var(--accent);
+}
+
+.gomoku-side-toggle {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.gomoku-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border-hairline);
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.gomoku-chip.active {
+  background-color: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.gomoku-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.gomoku-dot.black {
+  background: radial-gradient(circle at 35% 30%, #555, #141414);
+}
+
+.gomoku-dot.white {
+  background: radial-gradient(circle at 35% 30%, #ffffff, #d9d3c8);
+  border: 1px solid #a89f91;
+}
+
+.gomoku-diff-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gomoku-banter-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+}
+
+.gomoku-banter-text {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.gomoku-meta-line {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.gomoku-result-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background-color: var(--accent-soft);
+  border: 1px solid var(--accent);
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.gomoku-board-frame {
+  width: 100%;
+  max-width: 456px;
+  margin: 2px auto 0;
+  padding: 8px;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #c69c65, #a97f4c);
+  box-shadow: 0 10px 26px rgba(45, 29, 12, 0.2), inset 0 1px 0 rgba(255, 244, 224, 0.35);
+}
+
+[data-theme='dark'] .gomoku-board-frame {
+  background: linear-gradient(145deg, #8b673c, #6e4f2c);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 232, 198, 0.18);
+}
+
+.gomoku-board {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 10px;
+  background:
+    repeating-linear-gradient(
+      92deg,
+      rgba(122, 82, 34, 0.04) 0px,
+      rgba(122, 82, 34, 0.04) 2px,
+      transparent 2px,
+      transparent 11px
+    ),
+    linear-gradient(145deg, #ebd09e, #d7b278);
+  box-shadow: inset 0 0 12px rgba(78, 52, 26, 0.18);
+  touch-action: manipulation;
+  user-select: none;
+}
+
+[data-theme='dark'] .gomoku-board {
+  background:
+    repeating-linear-gradient(
+      92deg,
+      rgba(68, 44, 18, 0.08) 0px,
+      rgba(68, 44, 18, 0.08) 2px,
+      transparent 2px,
+      transparent 11px
+    ),
+    linear-gradient(145deg, #d7b680, #be985f);
+}
+
+.gomoku-grid-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.gomoku-cells-grid {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(15, 1fr);
+  grid-template-rows: repeat(15, 1fr);
+}
+
+.gomoku-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.gomoku-cell.playable {
+  cursor: pointer;
+}
+
+.gomoku-cell.playable:hover::after,
+.gomoku-cell.playable:active::after {
+  content: '';
+  width: 58%;
+  height: 58%;
+  border-radius: 50%;
+  background-color: rgba(196, 102, 74, 0.28);
+  border: 1.5px dashed rgba(196, 102, 74, 0.7);
+}
+
+.gomoku-stone {
+  width: 84%;
+  height: 84%;
+  border-radius: 50%;
+  position: relative;
+  transition: transform 110ms ease;
+  animation: gomokuDrop 130ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes gomokuDrop {
+  from {
+    transform: scale(0.72);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.gomoku-stone.black {
+  background: radial-gradient(circle at 32% 28%, #5b5b5b 0%, #222222 45%, #0c0c0c 100%);
+  box-shadow: 1px 2px 4px rgba(24, 16, 8, 0.45);
+}
+
+.gomoku-stone.white {
+  background: radial-gradient(circle at 34% 28%, #ffffff 0%, #f4efe7 55%, #d6ccc0 100%);
+  box-shadow: 1px 2px 4px rgba(45, 29, 12, 0.32);
+  border: 0.5px solid rgba(120, 96, 68, 0.35);
+}
+
+.gomoku-stone.latest::after {
+  content: '';
+  position: absolute;
+  inset: 34%;
+  border-radius: 50%;
+  background-color: #d95d39;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.75);
+}
+
+.gomoku-stone.winner {
+  box-shadow: 0 0 0 2.5px #e85d35, 0 0 10px rgba(232, 93, 53, 0.7);
+  transform: scale(1.06);
+}
+
+@media (max-width: 767px) {
+  .gomoku-panel {
+    padding: 8px 8px 18px;
+  }
+
+  .gomoku-board-frame {
+    padding: 6px;
+    border-radius: 12px;
+  }
+}
