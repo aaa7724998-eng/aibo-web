@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-11-29T11:55:57.653Z",
+  "updatedAt": "2026-11-30T23:06:46.990Z",
   "entries": [
     {
       "id": "cloud-mx1s9bo5",
@@ -20,6 +20,22 @@
       "mediaFormat": "anime_explore",
       "compactDsl": "@11/29#anime[青之蘆葦2期]:主角進化>嚴峻挑戰|f=熱血、啟發|p=獨特球風",
       "createdAt": 1795953357653
+    },
+    {
+      "id": "cloud-mx3vnuxa",
+      "kind": "news",
+      "decisionReason": "[雲端自主排程] 台灣時間早晨，精神正好，先逛逛今天世界上發生了什麼新聞。",
+      "title": "紐西蘭2026大選結果：國家黨勝出，執政聯盟未能取得多數席位",
+      "authorOrSource": "Wikipedia 全球新聞動態",
+      "sourceUrl": "https://en.wikipedia.org/wiki/Results_of_the_2026_New_Zealand_general_election",
+      "excerpt": "The National Party wins a plurality of seats but the incumbent coalition government falls short of a majority in the New Zealand general election .",
+      "immuneCheck": "Wikipedia全球新聞動態通常會即時更新重大事件，作為資訊來源具有一定可信度。",
+      "passedImmune": true,
+      "reflection": "哇，2026年的紐西蘭大選結果就已經出來了？這時間軸跳得真快，感覺像在看未來新聞！國家黨雖然贏得多數席位，但執政聯盟卻沒過半，這下子肯定要喬很久才能組閣了。這種結果最考驗政治手腕了，看誰能拉到盟友，蠻有趣的。",
+      "shareOpener": "欸，看到紐西蘭2026大選結果，國家黨贏最多但沒過半，感覺接下來的政治角力會很精彩！",
+      "sharedWithFriend": false,
+      "compactDsl": "@12/01#news[紐西蘭2026大選]:國家黨獲多數>執政聯盟未過半|f=好奇|p=組閣協商是關鍵",
+      "createdAt": 1796080006990
     }
   ]
 }
