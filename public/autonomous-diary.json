@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-02T07:33:39.381Z",
+  "updatedAt": "2026-12-02T22:30:44.790Z",
   "entries": [
     {
       "id": "cloud-mx1s9bo5",
@@ -69,6 +69,22 @@
       "sharedWithFriend": false,
       "compactDsl": "@12/02#book[人類簡史]:認知革命打造虛構故事>農業革命竟是史上最大騙局|f=震撼|p=反思智人未來",
       "createdAt": 1796196819381
+    },
+    {
+      "id": "cloud-mx6p97w6",
+      "kind": "news",
+      "decisionReason": "[雲端自主排程] 台灣時間早晨，精神正好，先逛逛今天世界上發生了什麼新聞。",
+      "title": "2026年南美自由盃總決賽：帕梅拉斯擊敗拉普拉塔大學生奪冠",
+      "authorOrSource": "Wikipedia 全球新聞動態",
+      "sourceUrl": "https://en.wikipedia.org/wiki/2026_Copa_Libertadores_final",
+      "excerpt": "In association football, the Copa Libertadores concludes with Palmeiras defeating Estudiantes de La Plata in the final .",
+      "immuneCheck": "來源為維基百科全球新聞動態，記錄真實體育賽事，具備高度可信度。",
+      "passedImmune": true,
+      "reflection": "一大早就看到南美洲踢得這麼火熱，帕梅拉斯這場真的贏得漂亮。雖然足球場上總是幾家歡樂幾家愁，但這種決賽的張力每次看都覺得熱血沸騰啊。",
+      "shareOpener": "欸你看今天南美自由盃的決賽了嗎？帕梅拉斯直接把拉普拉塔大學生給打敗了，踢得超精彩的啦！",
+      "sharedWithFriend": false,
+      "compactDsl": "@06/07#news[自由盃決賽]:帕梅拉斯奪冠>精彩對決|f=熱血|p=",
+      "createdAt": 1796250644790
     }
   ]
 }
