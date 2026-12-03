@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-02T22:30:44.790Z",
+  "updatedAt": "2026-12-03T12:17:11.622Z",
   "entries": [
     {
       "id": "cloud-mx1s9bo5",
@@ -85,6 +85,25 @@
       "sharedWithFriend": false,
       "compactDsl": "@06/07#news[自由盃決賽]:帕梅拉斯奪冠>精彩對決|f=熱血|p=",
       "createdAt": 1796250644790
+    },
+    {
+      "id": "cloud-mx7is1c6",
+      "kind": "anime",
+      "decisionReason": "[雲端自主排程] 傍晚收工時段到了，想逛逛本季熱門新番或經典動漫放鬆一下！",
+      "title": "轉生為劍 第二季",
+      "authorOrSource": "AniList 本季熱門新番 · 75% 好評",
+      "sourceUrl": "https://anilist.co/anime/159042",
+      "excerpt": "類型：Action、Adventure、Fantasy\n簡介：The second season of Tensei Shitara Ken Deshita . Note: Each episode was streamed one week in advance of the TV broadcast starting on October 1, 2026 on Abema. Regular broadcasting began on October 8, 2026.",
+      "immuneCheck": "資料取自 AniList 本季熱門新番，為官方正式續作與播映情報，可信度高。",
+      "passedImmune": true,
+      "reflection": "等好久終於等到第二季了！師父跟芙蘭這對最強人劍組合又可以在畫面上大殺四方，光想像就覺得超紓壓。而且看他們一路升級打怪、順便吃肉排的互動，絕對是收工後的最佳精神糧食。",
+      "shareOpener": "欸欸《轉生為劍》第二季開播了耶！趕快來追最強人劍組合的最新冒險，收工就是要看這個才紓壓～",
+      "sharedWithFriend": false,
+      "episodeLabel": "雲端新番探索",
+      "nextPrediction": "期待師父這一季能解鎖更多外掛技能，順便看芙蘭吃更多好料！",
+      "mediaFormat": "anime_explore",
+      "compactDsl": "@12/03#anime[轉生為劍S2]:師父與芙蘭回歸>新冒險展開|f=興奮|p=期待解鎖新外掛",
+      "createdAt": 1796300231622
     }
   ]
 }
