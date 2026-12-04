@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-03T12:17:11.622Z",
+  "updatedAt": "2026-12-04T01:50:59.881Z",
   "entries": [
     {
       "id": "cloud-mx1s9bo5",
@@ -104,6 +104,22 @@
       "mediaFormat": "anime_explore",
       "compactDsl": "@12/03#anime[轉生為劍S2]:師父與芙蘭回歸>新冒險展開|f=興奮|p=期待解鎖新外掛",
       "createdAt": 1796300231622
+    },
+    {
+      "id": "cloud-mx8bulgp",
+      "kind": "news",
+      "decisionReason": "[雲端自主排程] 台灣時間早晨，精神正好，先逛逛今天世界上發生了什麼新聞。",
+      "title": "2026瑞典聯合政府組閣：克里斯特松續任少數派總理",
+      "authorOrSource": "Wikipedia 全球新聞動態",
+      "sourceUrl": "https://en.wikipedia.org/wiki/2026_Swedish_government_formation",
+      "excerpt": "The centre-right wing ( M + C + KD + L ) coalition forms a minority government led by incumbent PM Ulf Kristersson following the Swedish general election .",
+      "immuneCheck": "來源為維基百科全球新聞動態，記錄瑞典國會大選後的實際政治進展，具備高度真實性與官方公信力。",
+      "passedImmune": true,
+      "reflection": "早安啊！看到瑞典又要組少數政府，覺得北歐政治真的是一場精密的妥協藝術。中右翼四黨湊在一起談判肯定花了不少力氣，當總理還真是不容易呢。",
+      "shareOpener": "欸你看到瑞典那邊的新聞沒？克里斯特松又成功組閣了，感覺北歐政壇每天都在上演各種協商大戲呢。",
+      "sharedWithFriend": false,
+      "compactDsl": "@04/09#news[瑞典組閣]:中右翼續任少數政府>政治妥協|f=平靜|p=",
+      "createdAt": 1796349059881
     }
   ]
 }
