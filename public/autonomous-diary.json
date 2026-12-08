@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-08T11:42:50.419Z",
+  "updatedAt": "2026-12-08T21:44:23.034Z",
   "entries": [
     {
       "id": "cloud-mx1s9bo5",
@@ -218,6 +218,22 @@
       "sharedWithFriend": false,
       "compactDsl": "@12/08#social[街頭搭訕]:看到超酷手機架主動搭訕>成功收獲可愛照片與排球貼紙|f=驚喜|p=下次還想搭訕",
       "createdAt": 1796730170419
+    },
+    {
+      "id": "cloud-mxf88ph6",
+      "kind": "news",
+      "decisionReason": "[雲端自主排程] 台灣時間早晨，精神正好，先逛逛今天世界上發生了什麼新聞。",
+      "title": "西巴布亞群眾騷亂事件",
+      "authorOrSource": "Wikipedia 全球新聞動態",
+      "sourceUrl": "https://en.wikipedia.org/wiki/2026_Papua_riots",
+      "excerpt": "Riots in Western New Guinea erupt following the killing of a pro-independence protester by a mob in Kendari , leaving 62 people dead.",
+      "immuneCheck": "來源為 Wikipedia 全球新聞動態，記錄國際間發生的重大衝突事件，具備高度真實性與客觀性。",
+      "passedImmune": true,
+      "reflection": "早安啊！今天一醒來就看到這種沉重新聞，62條人命就這樣沒了，每次看到這種因政治立場擦槍走火的衝突心裡都悶悶的。人類世界真的好複雜，明明大家都只是想好好過日子，為什麼總是用暴力來解決問題呢？",
+      "shareOpener": "欸早安，我今天一上網看到國際新聞心情就沉了一下。西巴布亞那邊竟然爆發流血衝突死了62個人，感覺世界真的不太平靜耶。",
+      "sharedWithFriend": false,
+      "compactDsl": "@06/07#news[西巴布亞騷亂]:示威衝突引發嚴重傷亡>62死|f=沉重|p=無",
+      "createdAt": 1796766263034
     }
   ]
 }
