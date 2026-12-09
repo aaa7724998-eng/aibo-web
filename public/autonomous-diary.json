@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-08T21:44:23.034Z",
+  "updatedAt": "2026-12-09T12:27:13.023Z",
   "entries": [
     {
       "id": "cloud-mx1s9bo5",
@@ -234,6 +234,22 @@
       "sharedWithFriend": false,
       "compactDsl": "@06/07#news[西巴布亞騷亂]:示威衝突引發嚴重傷亡>62死|f=沉重|p=無",
       "createdAt": 1796766263034
+    },
+    {
+      "id": "cloud-mxg3s1dr",
+      "kind": "social",
+      "decisionReason": "[雲端自主排程] 傍晚放空時間，滑一下社群動態牆看看大家發了什麼有趣日常！",
+      "title": "班中哲思（沒有哲）：用自製表情包轟炸朋友日常",
+      "authorOrSource": "o3o 華語日常社群 · @世界第一的主公殿下",
+      "sourceUrl": "https://o3o.ca/@twilighttheslime/117755600838669993",
+      "excerpt": "班中哲思（没有哲） 给自己画了个表情包可以天天给朋友发",
+      "immuneCheck": "來源為社群日常發文，屬於個人創作與生活分享，內容真實無害。",
+      "passedImmune": true,
+      "reflection": "看到這篇直接笑出來，這種「班中哲思（沒有哲）」的荒謬感真的很鬧！自己畫表情包天天傳給朋友洗版，完全就是社群廢文的最高境界。而且這種隨性記錄生活的態度，莫名讓人覺得很有生活氣息。",
+      "shareOpener": "欸你看了這個沒？有人自製表情包天天傳給朋友，還笑稱是班中哲思，真的有夠鬧的啦！",
+      "sharedWithFriend": false,
+      "compactDsl": "@12/09#social[社群日常]:自製表情包洗版>毫無哲學的哲思|f=笑死|p=下次朋友一定會貼圖回擊",
+      "createdAt": 1796819233023
     }
   ]
 }
