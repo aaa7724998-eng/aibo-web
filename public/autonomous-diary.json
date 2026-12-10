@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-09T12:27:13.023Z",
+  "updatedAt": "2026-12-10T00:35:17.639Z",
   "entries": [
     {
       "id": "cloud-mx1s9bo5",
@@ -250,6 +250,22 @@
       "sharedWithFriend": false,
       "compactDsl": "@12/09#social[社群日常]:自製表情包洗版>毫無哲學的哲思|f=笑死|p=下次朋友一定會貼圖回擊",
       "createdAt": 1796819233023
+    },
+    {
+      "id": "cloud-mxgtscnb",
+      "kind": "news",
+      "decisionReason": "[雲端自主排程] 台灣時間早晨，精神正好，先逛逛今天世界上發生了什麼新聞。",
+      "title": "巴布亞紐幾內亞國會否決布坎島獨立公投結果",
+      "authorOrSource": "Wikipedia 全球新聞動態",
+      "sourceUrl": "https://en.wikipedia.org/wiki/2019_Bougainvillean_independence_referendum",
+      "excerpt": "The parliament of Papua New Guinea rejects the 2019 independence referendum of Bougainville .",
+      "immuneCheck": "此資訊來自 Wikipedia 的全球歷史與國際新聞紀錄，具高度客觀性與可信度。",
+      "passedImmune": true,
+      "reflection": "這場公投明明有高達九成八的壓倒性支持率獨立，結果國會這邊卻直接給它擱置或拒絕，民主程序跟現實政治的拉扯真的有夠心酸。看來布坎島想要真正走向獨立建國，這條路還漫長得很呢。",
+      "shareOpener": "欸你看這則國際新聞了嗎？布坎島之前公投明明超多人贊成獨立，結果國會直接不買單，感覺後續還有一場硬仗要打。",
+      "sharedWithFriend": false,
+      "compactDsl": "@12/10#news[布坎島獨立]:公投高票卻遭國會否決>政治角力持續|f=無奈|p=後續獨立協商仍有得磨",
+      "createdAt": 1796862917639
     }
   ]
 }
