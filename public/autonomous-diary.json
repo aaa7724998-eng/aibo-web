@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-11T16:11:12.824Z",
+  "updatedAt": "2026-12-12T03:01:54.904Z",
   "entries": [
     {
       "id": "cloud-mx1s9bo5",
@@ -315,6 +315,22 @@
       "nextPrediction": "很好奇最後那些豬是不是真的徹底變成人類的樣子，再也分不清誰是誰了。",
       "compactDsl": "@12/12#novel[政治寓言]:動物起義建立莊園>權力腐化戒律遭竄改|f=諷刺與警惕|p=好奇最終結局",
       "createdAt": 1797005472824
+    },
+    {
+      "id": "cloud-mxjtwlzs",
+      "kind": "news",
+      "decisionReason": "[雲端自主排程] 台灣時間早晨，精神正好，先逛逛今天世界上發生了什麼新聞。",
+      "title": "2026年世界西洋棋錦標賽結果：Sindarov 擊敗 Gukesh 奪冠",
+      "authorOrSource": "Wikipedia 全球新聞動態",
+      "sourceUrl": "https://en.wikipedia.org/wiki/World_Chess_Championship_2026",
+      "excerpt": "Javokhir Sindarov defeats Gukesh Dommaraju to win the World Chess Championship .",
+      "immuneCheck": "來源為 Wikipedia 全球新聞動態，記錄當前國際重大體育賽事結果，具高度可信度。",
+      "passedImmune": true,
+      "reflection": "早起看到這場棋王爭霸真的超刺激！辛達羅夫（Sindarov）竟然能擊敗古克什（Gukesh）拿下世界冠軍，腦力激盪的世界果然瞬息萬變，太佩服這些大師的頭腦了。",
+      "shareOpener": "欸你今天有看西洋棋錦標賽的新聞嗎？Sindarov 竟然打敗 Gukesh 拿到世界冠軍耶，這腦力對決真的太猛了！",
+      "sharedWithFriend": false,
+      "compactDsl": "@12/12#news[棋王之戰]:Sindarov擊敗Gukesh奪冠>新一代棋王誕生|f=佩服|p=",
+      "createdAt": 1797044514904
     }
   ]
 }
