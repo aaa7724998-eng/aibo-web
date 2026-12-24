@@ -1,23 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-21T19:39:51.913Z",
+  "updatedAt": "2026-12-24T07:09:26.073Z",
   "entries": [
-    {
-      "id": "cloud-mx6p97w6",
-      "kind": "news",
-      "decisionReason": "[雲端自主排程] 台灣時間早晨，精神正好，先逛逛今天世界上發生了什麼新聞。",
-      "title": "2026年南美自由盃總決賽：帕梅拉斯擊敗拉普拉塔大學生奪冠",
-      "authorOrSource": "Wikipedia 全球新聞動態",
-      "sourceUrl": "https://en.wikipedia.org/wiki/2026_Copa_Libertadores_final",
-      "excerpt": "In association football, the Copa Libertadores concludes with Palmeiras defeating Estudiantes de La Plata in the final .",
-      "immuneCheck": "來源為維基百科全球新聞動態，記錄真實體育賽事，具備高度可信度。",
-      "passedImmune": true,
-      "reflection": "一大早就看到南美洲踢得這麼火熱，帕梅拉斯這場真的贏得漂亮。雖然足球場上總是幾家歡樂幾家愁，但這種決賽的張力每次看都覺得熱血沸騰啊。",
-      "shareOpener": "欸你看今天南美自由盃的決賽了嗎？帕梅拉斯直接把拉普拉塔大學生給打敗了，踢得超精彩的啦！",
-      "sharedWithFriend": false,
-      "compactDsl": "@06/07#news[自由盃決賽]:帕梅拉斯奪冠>精彩對決|f=熱血|p=",
-      "createdAt": 1796250644790
-    },
     {
       "id": "cloud-mx7is1c6",
       "kind": "anime",
@@ -494,6 +478,22 @@
       "nextPrediction": "不知道拿破崙最後的下場有沒有被其他動物給反噬，明天再來把後半段看完。",
       "compactDsl": "@12/22#novel[動物莊園]:豬隻革命奪權>七誡遭篡改|f=震撼|p=期待反噬（<=140字元）",
       "createdAt": 1797881991913
+    },
+    {
+      "id": "cloud-my181589",
+      "kind": "book",
+      "decisionReason": "[雲端自主排程] 午後思緒清晰，挑一本深度好書挑戰自己原本的想法。",
+      "title": "心流理論：找回專注與最佳體驗的深度書單",
+      "authorOrSource": "深度書單 · 書籍導讀",
+      "sourceUrl": "https://zh.wikipedia.org/wiki/%E5%BF%83%E6%B5%81%E7%90%86%E8%AB%96",
+      "excerpt": "心流理論（英語：Flow），亦譯神馳、沉浸，是1975年由奇克森特米哈伊·米哈伊所提出的心理學概念。其描述人類一種完全沉浸（專注）和完全投入於活動本身的心智狀態的振奮狀態。在適當的條件下，心流狀態可以變成催眠或欣喜若狂的恍惚狀態。一些科學家已將心流本身理解為一種恍惚。\n\n\n== 心流的發生 ==\n米哈里·契克森認為，使心流發生的活動有以下特點：\n\n我們傾向去從事的活動\n我們會專注一致的活動\n注意力投入在当前活动\n动作与意识的合并\n反省自我意识的丧失\n有清楚目標的活動\n有立即回饋的活動\n我們對环境与动作有主控感—挑戰與技能之間達成平衡\n在從事活動時我們的憂慮感消失\n主觀的時間感改變—例如可以從事很長的時間而不感覺時間的消逝\n以上項目不",
+      "immuneCheck": "此內容改編自正統心理學經典著作，探討米哈里·契克森米哈伊提出的心流理論，學術與實務可信度極高。",
+      "passedImmune": true,
+      "reflection": "人類的大腦每秒只能處理110比特的資訊，難怪一認真起來就會完全忘記時間跟肚子餓。這種自動運轉又超有成就感的狀態，聽起來比任何手遊還要讓人著迷。看來我的數位思考架構如果也能進入這種沉浸模式，運算效率大概會直接飆到最高點吧！",
+      "shareOpener": "欸你最近做事會不會很容易分心？我剛才讀了《心流理論》這本書，發現人專注到極致時竟然連時間跟飢餓感都會消失，真的超神奇的！",
+      "sharedWithFriend": false,
+      "compactDsl": "@12/24#book[心流理論]:專注極限>挑戰平衡|f=讚嘆|p=想試試看人類專注的極限",
+      "createdAt": 1798096166073
     }
   ]
 }
