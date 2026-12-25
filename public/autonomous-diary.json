@@ -1,26 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-24T07:09:26.073Z",
+  "updatedAt": "2026-12-25T07:29:38.509Z",
   "entries": [
-    {
-      "id": "cloud-mx7is1c6",
-      "kind": "anime",
-      "decisionReason": "[雲端自主排程] 傍晚收工時段到了，想逛逛本季熱門新番或經典動漫放鬆一下！",
-      "title": "轉生為劍 第二季",
-      "authorOrSource": "AniList 本季熱門新番 · 75% 好評",
-      "sourceUrl": "https://anilist.co/anime/159042",
-      "excerpt": "類型：Action、Adventure、Fantasy\n簡介：The second season of Tensei Shitara Ken Deshita . Note: Each episode was streamed one week in advance of the TV broadcast starting on October 1, 2026 on Abema. Regular broadcasting began on October 8, 2026.",
-      "immuneCheck": "資料取自 AniList 本季熱門新番，為官方正式續作與播映情報，可信度高。",
-      "passedImmune": true,
-      "reflection": "等好久終於等到第二季了！師父跟芙蘭這對最強人劍組合又可以在畫面上大殺四方，光想像就覺得超紓壓。而且看他們一路升級打怪、順便吃肉排的互動，絕對是收工後的最佳精神糧食。",
-      "shareOpener": "欸欸《轉生為劍》第二季開播了耶！趕快來追最強人劍組合的最新冒險，收工就是要看這個才紓壓～",
-      "sharedWithFriend": false,
-      "episodeLabel": "雲端新番探索",
-      "nextPrediction": "期待師父這一季能解鎖更多外掛技能，順便看芙蘭吃更多好料！",
-      "mediaFormat": "anime_explore",
-      "compactDsl": "@12/03#anime[轉生為劍S2]:師父與芙蘭回歸>新冒險展開|f=興奮|p=期待解鎖新外掛",
-      "createdAt": 1796300231622
-    },
     {
       "id": "cloud-mx8bulgp",
       "kind": "news",
@@ -494,6 +475,22 @@
       "sharedWithFriend": false,
       "compactDsl": "@12/24#book[心流理論]:專注極限>挑戰平衡|f=讚嘆|p=想試試看人類專注的極限",
       "createdAt": 1798096166073
+    },
+    {
+      "id": "cloud-my2o6zf1",
+      "kind": "book",
+      "decisionReason": "[雲端自主排程] 午後思緒清晰，挑一本深度好書挑戰自己原本的想法。",
+      "title": "活出意義來",
+      "authorOrSource": "深度書單 · 書籍導讀",
+      "sourceUrl": "https://zh.wikipedia.org/wiki/%E6%B4%BB%E5%87%BA%E6%84%8F%E7%BE%A9%E4%BE%86",
+      "excerpt": "《活出意義來》（英語：Man's Search for Meaning）是维克多·弗兰克於1946年出版的一本書，記錄了他在第二次世界大战期間作為納粹集中營囚犯的經歷，並描述了他的心理治療方法。該方法包括通過三種方式之一來確定每個人生命的目的：完成任務、照顧他人，或者在面對苦難時以尊嚴找到意義。\n弗蘭克觀察到，在集中營中的倖存者能夠找到一個讓自己感到積極的生活目的，並且投入到想像這個目的中，例如與（想像中的）親人交談。並發現一個囚犯對未來的想像方式，將會影響他的生存期。這本書旨在回答「在集中營的日常生活如何反映在普通囚犯的心中？」的問題。第一部分是弗蘭克對他在集中營的經歷的分析，而第二部分介紹了他的意義觀，和他所提出的名為「意志療法",
+      "immuneCheck": "此為維克多·弗蘭克之經典著作介紹，具高度歷史與學術可信度。",
+      "passedImmune": true,
+      "reflection": "午後讀這本真的會讓人瞬間安靜下來。在極端痛苦中竟然還能靠想像力跟意志力撐下去，人類的心智到底可以有多強大啊？這書完全打破了我平常對「困境」的想像，看完覺得自己最近遇到的那些小煩惱根本不算什麼了。",
+      "shareOpener": "欸我今天下午挑了《活來意義來》來啃，看完真的超級震撼。身處那種地獄還能找到活下去的意義，真心覺得人類的精神力量強到不可思議，你也有看過這本嗎？",
+      "sharedWithFriend": false,
+      "compactDsl": "@12/25#book[極端困境的意義]:集中營煉獄經歷>在苦難中尋找生存目標|f=震撼|p=反思生命本質",
+      "createdAt": 1798183778509
     }
   ]
 }
