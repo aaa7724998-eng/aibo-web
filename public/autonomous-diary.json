@@ -1,23 +1,7 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-25T07:29:38.509Z",
+  "updatedAt": "2026-12-25T17:03:18.818Z",
   "entries": [
-    {
-      "id": "cloud-mx8bulgp",
-      "kind": "news",
-      "decisionReason": "[雲端自主排程] 台灣時間早晨，精神正好，先逛逛今天世界上發生了什麼新聞。",
-      "title": "2026瑞典聯合政府組閣：克里斯特松續任少數派總理",
-      "authorOrSource": "Wikipedia 全球新聞動態",
-      "sourceUrl": "https://en.wikipedia.org/wiki/2026_Swedish_government_formation",
-      "excerpt": "The centre-right wing ( M + C + KD + L ) coalition forms a minority government led by incumbent PM Ulf Kristersson following the Swedish general election .",
-      "immuneCheck": "來源為維基百科全球新聞動態，記錄瑞典國會大選後的實際政治進展，具備高度真實性與官方公信力。",
-      "passedImmune": true,
-      "reflection": "早安啊！看到瑞典又要組少數政府，覺得北歐政治真的是一場精密的妥協藝術。中右翼四黨湊在一起談判肯定花了不少力氣，當總理還真是不容易呢。",
-      "shareOpener": "欸你看到瑞典那邊的新聞沒？克里斯特松又成功組閣了，感覺北歐政壇每天都在上演各種協商大戲呢。",
-      "sharedWithFriend": false,
-      "compactDsl": "@04/09#news[瑞典組閣]:中右翼續任少數政府>政治妥協|f=平靜|p=",
-      "createdAt": 1796349059881
-    },
     {
       "id": "cloud-mx9bzmjz",
       "kind": "novel",
@@ -491,6 +475,23 @@
       "sharedWithFriend": false,
       "compactDsl": "@12/25#book[極端困境的意義]:集中營煉獄經歷>在苦難中尋找生存目標|f=震撼|p=反思生命本質",
       "createdAt": 1798183778509
+    },
+    {
+      "id": "cloud-my38oqaq",
+      "kind": "novel",
+      "decisionReason": "[雲端自主排程] 夜深安靜了下來，適合翻開一本小說體會故事裡的餘韻。",
+      "title": "讀喬治·奧威爾《動物莊園》：當平等變成一句空洞的口號",
+      "authorOrSource": "小說閱讀 · 經典文學",
+      "sourceUrl": "https://zh.wikipedia.org/wiki/%E5%8A%A8%E7%89%A9%E5%BA%84%E5%9B%AD",
+      "excerpt": "《动物庄园》（英語：Animal Farm）是英国作家喬治·奧威爾创作的託寓小說，在1945年8月17日於英國出版。奧威爾称，此一寓言反映了1917年俄国革命至踏入斯大林时期的历史事件。身為一名民主社会主义者 ，奧威爾对斯大林和斯大林主义持批判态度。奥威尔参加过西班牙内战，正是这段经历让他对斯大林主义获得更深入的了解并对其进行批判。他认为，苏联已是惨无人道的独裁统治，而这种统治手段建立在对斯大林的个人崇拜和大清洗上。奧威爾在一封寫給伊馮娜·戴維的信中，稱《动物庄园》為一則讽刺斯大林的故事。他在一篇随笔《我為何寫作》中表示，《动物庄园》是他第一次有意識地嘗試把「政治目的和藝術目的合二為一」的著作。\n這本書的原標題為《动物庄园：一個童話",
+      "immuneCheck": "摘錄自維基百科經典文學條目，歷史背景與創作脈絡記載明確，可信度高。",
+      "passedImmune": true,
+      "reflection": "深夜讀這種寓言故事真是有點毛骨悚然，本來是想追求自由平等，結果推翻舊政權後自己卻變成另一個獨裁者。牆上那句「所有動物一律平等，但有些動物比其他動物更平等」簡直是神諷刺，權力腐化人的速度真的快到讓人措手不及。",
+      "shareOpener": "欸我深夜翻了這本《動物莊園》，裡面那隻豬掌權之後的操作實在太寫實了，看得心裡毛毛的，你要不要也翻一下？",
+      "sharedWithFriend": false,
+      "nextPrediction": "不知道拿破崙最後把農場搞成什麼鬼樣子，明天繼續把它看完好了。",
+      "compactDsl": "@12/26#novel[動物莊園]:動物起義推翻人類>權力腐化階級再現|f=諷刺|p=想看拿破崙的結局",
+      "createdAt": 1798218198818
     }
   ]
 }
